@@ -1,0 +1,62 @@
+﻿name: Build iOS IPA (iPhone 14 Pro)
+
+on:
+  push:
+    branches: [ "feat/app-mobile-flutter", "main" ]
+    paths:
+      - "ios_app/**"
+      - "ml_lab/**"
+      - "models/yolov8_best_2.pt"
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python para conversão CoreML
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Converter YOLOv8 para CoreML (.mlpackage)
+        run: |
+          pip install --upgrade pip
+          pip install ultralytics coremltools
+          python ml_lab/export_coreml.py
+          mkdir -p ios_app/TopTraining/Resources
+          cp -R models/yolov8_best_2.mlpackage ios_app/TopTraining/Resources/yolov8_best_2.mlpackage
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Gerar projeto Xcode
+        working-directory: ios_app
+        run: xcodegen generate
+
+      - name: Compilar aplicativo iOS
+        working-directory: ios_app
+        run: |
+          xcodebuild -project TopTraining.xcodeproj \
+            -scheme TopTraining \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Empacotar TopTraining.ipa
+        working-directory: ios_app
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/TopTraining.app Payload/
+          zip -r TopTraining.ipa Payload
+
+      - name: Publicar .ipa para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: TopTraining-iOS-IPA
+          path: ios_app/TopTraining.ipa

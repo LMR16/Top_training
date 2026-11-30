@@ -7,9 +7,10 @@ import threading
 import webbrowser
 import cv2
 import numpy as np
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse, Response
 from pydantic import BaseModel
 import uvicorn
 
@@ -24,6 +25,15 @@ from app.core.game_engine import GameEngine
 from app.core.storage import StorageManager
 
 app = FastAPI(title="Top Training — Tennis Analytics")
+
+# Permite requisições do aplicativo mobile (Android / Flutter Web)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.middleware("http")
@@ -89,7 +99,6 @@ def list_input_videos() -> list:
     exts = (".mp4", ".mov", ".avi", ".mkv")
     files = [f for f in sorted(os.listdir(vid_dir)) if f.lower().endswith(exts)]
 
-    # Prioriza vídeos que já possuem cache de detecção em stubs/ (ex: quadra_2, quadra_3)
     model_stem = os.path.splitext(os.path.basename(MODEL_PATH))[0]
     stubs_dir = os.path.join(ROOT_DIR, "stubs")
 
@@ -156,12 +165,12 @@ class StartTrainingRequest(BaseModel):
     player: str
     level: str
     target_zone: int
-    source_type: str  # "video" ou "camera"
-    source_id: str    # nome do arquivo ou índice "0", "1", "2"
+    source_type: str
+    source_id: str
 
 
 class VideoControlRequest(BaseModel):
-    action: str       # "toggle_pause", "restart", "seek"
+    action: str
     frame: int = 0
 
 
@@ -207,6 +216,30 @@ def api_init():
             "avancado": game_engine.get_zones("avancado")
         },
         "ranking": storage.get_ranking()
+    }
+
+
+@app.post("/api/upload_video")
+async def api_upload_video(file: UploadFile = File(...)):
+    """Recebe o vídeo gravado diretamente pelo aplicativo mobile e salva em src/input_videos/."""
+    vid_dir = os.path.join(ROOT_DIR, "src", "input_videos")
+    os.makedirs(vid_dir, exist_ok=True)
+
+    orig_name = os.path.basename(file.filename or "mobile_treino.mp4")
+    stem, ext = os.path.splitext(orig_name)
+    if ext.lower() not in (".mp4", ".mov", ".avi", ".mkv"):
+        ext = ".mp4"
+    safe_stem = "".join(c if c.isalnum() or c in ("_", "-") else "_" for c in stem)[:32] or "mobile"
+    final_name = f"app_{int(time.time())}_{safe_stem}{ext}"
+    dest_path = os.path.join(vid_dir, final_name)
+
+    content = await file.read()
+    with open(dest_path, "wb") as f:
+        f.write(content)
+
+    return {
+        "filename": final_name,
+        "videos": list_input_videos()
     }
 
 
@@ -319,11 +352,6 @@ def _ensure_default_calibration(w: int, h: int, source_key: str = ""):
 
 
 def _run_video_session(req: StartTrainingRequest):
-    """
-    Analisa o vídeo como um todo (sem carregar todos os frames na RAM de uma vez),
-    calcula todos os quiques e estatísticas de zonas, dispara a popup 'Vídeo Analisado'
-    e reproduz o vídeo anotado em alta resolução com suporte a Pause/Seek.
-    """
     vid_path = os.path.join(ROOT_DIR, "src", "input_videos", req.source_id)
     cap = cv2.VideoCapture(vid_path)
     if not cap.isOpened():
@@ -367,7 +395,6 @@ def _run_video_session(req: StartTrainingRequest):
         except Exception:
             detections = None
 
-    # Se não houver stub salvo, analisa frame a frame sem estourar a memória RAM
     if detections is None:
         tracker = get_tracker()
         detections = []
@@ -403,7 +430,6 @@ def _run_video_session(req: StartTrainingRequest):
                 training_state.current_frame_idx = idx
                 training_state.status_msg = f"Analisando vídeo como um todo... {pct}% ({idx}/{total_frames})"
 
-            # A cada 8 frames atualiza um preview leve do progresso
             if idx % 8 == 0:
                 small = cv2.resize(frame, (640, 360))
                 cv2.putText(
@@ -431,7 +457,6 @@ def _run_video_session(req: StartTrainingRequest):
             training_state.status_msg = "Análise cancelada."
         return
 
-    # Interpola posições e detecta quiques sem carregar o modelo YOLO caso já estivesse em cache
     bt_helper = BallTracker.__new__(BallTracker)
     detections = bt_helper.interpolate_ball_positions(detections, max_gap=12)
     raw_bounces = bt_helper.detect_bounces(detections)
@@ -441,7 +466,6 @@ def _run_video_session(req: StartTrainingRequest):
     )
     all_events = eval_result["events"]
 
-    # Registra a sessão completa no histórico do jogador
     storage.record_session(req.player, {
         "level": req.level,
         "target_zone": req.target_zone,
@@ -467,7 +491,6 @@ def _run_video_session(req: StartTrainingRequest):
         training_state.most_misses_summary = eval_result["most_misses_summary"]
         training_state.status_msg = "Vídeo Analisado! Reproduzindo visualização de quiques..."
 
-    # Inicia a reprodução contínua do vídeo em alta definição (960x540) mostrando os quiques
     out_w, out_h = 960, 540
     sx, sy = out_w / float(w), out_h / float(h)
     poly_scaled = np.array(
@@ -475,7 +498,6 @@ def _run_video_session(req: StartTrainingRequest):
         dtype=np.int32
     ).reshape((-1, 1, 2))
 
-    # Se o primeiro quique acontece muito à frente (ex: frame 718 em quadra_3), inicia 45 frames antes dele
     start_idx = 0
     if all_events and all_events[0]["frame"] > 60:
         start_idx = max(0, all_events[0]["frame"] - 45)
@@ -507,11 +529,8 @@ def _run_video_session(req: StartTrainingRequest):
             continue
 
         vis = cv2.resize(frame, (out_w, out_h))
-
-        # Desenha polígono da quadra calibrada
         cv2.polylines(vis, [poly_scaled], isClosed=True, color=(255, 200, 40), thickness=2, lineType=cv2.LINE_AA)
 
-        # Desenha rastro recente da bola (últimos 18 frames)
         trail_pts = []
         for t_idx in range(max(0, curr_idx - 18), curr_idx + 1):
             if t_idx < len(detections) and 1 in detections[t_idx]:
@@ -522,7 +541,6 @@ def _run_video_session(req: StartTrainingRequest):
         for k in range(1, len(trail_pts)):
             cv2.line(vis, trail_pts[k - 1], trail_pts[k], (0, 230, 255), 2, cv2.LINE_AA)
 
-        # Desenha bola no frame atual
         if curr_idx < len(detections) and 1 in detections[curr_idx]:
             x1, y1, x2, y2 = detections[curr_idx][1]
             cx, cy = int(((x1 + x2) / 2.0) * sx), int(((y1 + y2) / 2.0) * sy)
@@ -534,7 +552,6 @@ def _run_video_session(req: StartTrainingRequest):
                 (0, 255, 255), 2
             )
 
-        # Desenha todos os quiques no vídeo
         for e in all_events:
             u = int(e["pixel_u"] * sx)
             v = int(e["pixel_v"] * sy)
@@ -577,13 +594,6 @@ def _run_video_session(req: StartTrainingRequest):
 
 
 def _run_camera_session(req: StartTrainingRequest):
-    """
-    Arquitetura Produtor-Consumidor (2 Threads) para Câmera Ao Vivo:
-      - Thread Principal (Produtor / Stream 30 FPS): Lê frames continuamente com buffer=1
-        e transmite o vídeo liso sem esperar a CPU terminar a inferência do YOLO.
-      - Thread Secundária (Consumidor / Worker YOLO): Pega sempre o quadro mais recente,
-        executa o YOLO em imgsz=480 e avalia quiques numa janela deslizante curta (40 frames).
-    """
     cam_idx = int(req.source_id) if str(req.source_id).isdigit() else 0
     cap = _open_camera_low_latency(cam_idx)
     if not cap.isOpened():
@@ -624,7 +634,6 @@ def _run_camera_session(req: StartTrainingRequest):
         last_det_seq = -999
         last_processed_seq = -1
 
-        # Janela deslizante curta (máx. 40 detecções) para manter o Pandas instantâneo (< 1 ms)
         WINDOW_SIZE = 40
         detections_window = []
         yolo_step_idx = 0
@@ -675,7 +684,6 @@ def _run_camera_session(req: StartTrainingRequest):
             if len(detections_window) > WINDOW_SIZE:
                 detections_window.pop(0)
 
-            # Avalia quiques apenas sobre a janela deslizante de 40 itens
             if len(detections_window) >= 9 and yolo_step_idx % 2 == 0:
                 interp = tracker.interpolate_ball_positions(detections_window, max_gap=6)
                 window_bounces = tracker.detect_bounces(interp, min_drop_px=5.0, min_rise_px=4.0, cooldown_frames=6)
@@ -737,7 +745,6 @@ def _run_camera_session(req: StartTrainingRequest):
         ).reshape((-1, 1, 2))
         cv2.polylines(vis, [poly_pts], isClosed=True, color=(255, 190, 40), thickness=2, lineType=cv2.LINE_AA)
 
-        # Desenha a posição mais recente da bola calculada pela thread YOLO
         if active_bbox is not None:
             x1, y1, x2, y2 = active_bbox
             cx, cy = int(((x1 + x2) / 2.0) * sx), int(((y1 + y2) / 2.0) * sy)
@@ -749,7 +756,6 @@ def _run_camera_session(req: StartTrainingRequest):
                 (0, 255, 255), 2
             )
 
-        # Desenha quiques já confirmados na sessão ao vivo
         with training_state.lock:
             live_events = list(training_state.events)
 
@@ -857,6 +863,20 @@ def api_training_status():
         }
 
 
+@app.get("/api/training/latest_frame.jpg")
+def api_latest_frame():
+    """Retorna o frame anotado mais recente como JPEG avulso (compatível com Flutter Android e Web)."""
+    with training_state.lock:
+        jpg = training_state.latest_jpeg
+    if jpg is None:
+        raise HTTPException(status_code=404, detail="Nenhum frame disponível ainda.")
+    return Response(
+        content=jpg,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"}
+    )
+
+
 def _mjpeg_generator():
     last_sent_jpg = None
     while True:
@@ -889,7 +909,6 @@ def api_ranking():
 
 @app.post("/api/shutdown")
 def api_shutdown():
-    """Encerra a sessão ativa e desliga o servidor do aplicativo."""
     with training_state.lock:
         training_state.stop_requested = True
 
@@ -906,7 +925,7 @@ def main():
     url = f"http://127.0.0.1:{port}/?v={int(time.time())}"
     print(f"Iniciando Top Training em {url} ...")
     threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
+    uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")
 
 
 if __name__ == "__main__":
