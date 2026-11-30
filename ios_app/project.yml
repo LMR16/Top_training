@@ -27,7 +27,7 @@ targets:
         INFOPLIST_KEY_NSCameraUsageDescription: "O Top Training usa a camera a 60 FPS para rastrear a bola de tenis e detectar os quiques na quadra."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Permite sincronizar a pontuacao e o ranking com o servidor local no computador."
     info:
-      path: TopTraining/Info.plist
+      path: Info.plist
       properties:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
