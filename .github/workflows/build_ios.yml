@@ -7,6 +7,7 @@ on:
       - "ios_app/**"
       - "ml_lab/**"
       - "models/yolov8_best_2.pt"
+      - ".github/workflows/build_ios.yml"
   workflow_dispatch:
 
 jobs:
@@ -39,6 +40,7 @@ jobs:
       - name: Compilar aplicativo iOS
         working-directory: ios_app
         run: |
+          set -o pipefail
           xcodebuild -project TopTraining.xcodeproj \
             -scheme TopTraining \
             -configuration Release \
@@ -46,7 +48,11 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" 2>&1 | tee xcodebuild.log || {
+              echo "=== ERROS DO XCODE ==="
+              grep -E "error:|fatal error:" xcodebuild.log || tail -n 60 xcodebuild.log
+              exit 1
+            }
 
       - name: Empacotar TopTraining.ipa
         working-directory: ios_app
