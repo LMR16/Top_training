@@ -1,0 +1,14 @@
+# Python / ML
+__pycache__/
+*.py[cod]
+.venv/
+ml_pipeline/weights/*.pt
+ml_pipeline/datasets/
+
+# Xcode / macOS
+.DS_Store
+*.xcodeproj/
+*.xcworkspace/
+build/
+DerivedData/
+*.ipa

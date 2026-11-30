@@ -1,0 +1,5 @@
+1. Rastro da bola menos comprido e no estilo do tema (um rastro mais transparente e verde moderno)
+2. Poder selecionar o arquivo a ser analisado (procurar pasta)
+3. No app para iphone, como nao precisamos ver a analise em tempo real podemos fazer o seguinte
+Colocar o celular para gravar (dentro do app) ele vai analisando conforme o jogo avança mas somente para ganhar tempo no final, pode ter um delay
+para que quando treino acabe ele ja tenha a analise pronta sem precisar ficar esperando. Pois o jogador nao vai ficar vendo a analise enquanto treina, somente depois.

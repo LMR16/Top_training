@@ -1,0 +1,36 @@
+name: TopTraining
+options:
+  bundleIdPrefix: br.ufsc.toptraining
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.4"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1" # iPhone (use "1,2" para incluir iPad)
+    DEVELOPMENT_TEAM: ""
+    ENABLE_BITCODE: "NO"
+
+targets:
+  TopTraining:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Sources
+      - path: Models
+        optional: true
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_KEY_CFBundleDisplayName: "Top Training"
+        INFOPLIST_KEY_NSCameraUsageDescription: "O Top Training usa a câmera para detectar a quadra e rastrear a bola de tênis em tempo real."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Permite selecionar vídeos de treino gravados na sua Galeria para análise completa de quiques."
+        INFOPLIST_KEY_NSMotionUsageDescription: "Usa o giroscópio para detectar se o tripé balançou e recalibrar a quadra automaticamente."
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        PRODUCT_BUNDLE_IDENTIFIER: br.ufsc.toptraining.ios
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"

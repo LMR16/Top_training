@@ -22,7 +22,14 @@ Top_training/
 ├── requirements.txt                # Dependências do projeto (OpenCV, Ultralytics, Pandas, FastAPI, Uvicorn)
 ├── README.md                       # Apresentação geral dos 2 subprojetos (App Web + CLI) e guia Windows/Linux
 │
-├── app/                            # [APP] Aplicativo completo (Front-end JS + Back-end Python FastAPI)
+├── TopTraining_iOS/                # [NOVO PROJETO iOS] App Nativo SwiftUI + CoreML (100% local no iPhone SE 2+)
+│   ├── README.md                   # Guia completo Colab -> GitHub Actions (macOS) -> Sideloadly (.ipa)
+│   ├── PLANO_ACAO_IPHONE_SE2.md    # Sequência prática de 6 ações otimizada para o iPhone SE 2 (A13 / 3 GB RAM)
+│   ├── .github/workflows/build_ios.yml # Compilação automática do .ipa no macOS grátis (XcodeGen)
+│   ├── ml_pipeline/                # Scripts de exportação CoreML FP16 (WASB 3-frames + 14 Keypoints da Quadra)
+│   └── ios_app/                    # Projeto Swift/SwiftUI (Camera 60FPS, Homografia simd, Física Anti-Rebatida, Stealth Dark)
+│
+├── app/                            # [APP PC] Aplicativo web local (Front-end JS + Back-end Python FastAPI)
 │   ├── __init__.py
 │   ├── app_main.py                 # Servidor FastAPI (porta 8000), análise em lote c/ seek, stream MJPEG e /api/shutdown
 │   ├── core/
@@ -61,6 +68,8 @@ Top_training/
 │   └── detect/                     # Saídas brutas de testes do YOLO
 │
 ├── docs/                           # Documentação do projeto
+│   ├── projeto_ios_top_training.md # [SPEC iOS] Especificação completa de implementação do app iOS (CoreML, requisitos, módulos, sync PC)
+│   ├── plano_evolucao_ios.md       # [ROADMAP] Plano comparativo de migração para iOS (WASB vs YOLO, inventário clean)
 │   ├── arquitetura_geral.png       # [IMAGEM] Diagrama Macro da arquitetura (Entrada, API, CV, Front-End)
 │   ├── arquitetura_detalhada.png    # [IMAGEM] Diagrama Técnico Detalhado (PyTorch, OpenCV, NumPy, Pandas, Homografia)
 │   ├── arquitetura_completa.png    # [IMAGEM] Painel consolidado em alta definição (300 DPI)

@@ -1,0 +1,3 @@
+# Coloque aqui os modelos CoreML exportados pelo ml_pipeline/:
+# - WASB_BallTracker.mlpackage
+# - CourtKeypoints.mlpackage
