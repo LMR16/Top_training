@@ -21,7 +21,8 @@ targets:
       - path: Sources
       - path: Models
         optional: true
-        buildPhase: resources
+        excludes:
+          - "**/.gitkeep"
     settings:
       base:
         INFOPLIST_KEY_CFBundleDisplayName: "Top Training"

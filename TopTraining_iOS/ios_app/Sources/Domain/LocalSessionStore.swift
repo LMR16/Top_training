@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 /// Protocolo de persistência desacoplado:
 /// Hoje usa JSON 100% local no iPhone (`LocalSessionStore`).

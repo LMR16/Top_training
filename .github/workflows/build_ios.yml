@@ -1,0 +1,54 @@
+name: Build TopTraining iOS (.ipa)
+
+on:
+  push:
+    branches: [ main, master, Lukas ]
+    paths:
+      - 'TopTraining_iOS/**'
+      - '.github/workflows/build_ios.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project from project.yml
+        working-directory: TopTraining_iOS/ios_app
+        run: xcodegen generate
+
+      - name: Build unsigned Release .app for iPhone (arm64)
+        working-directory: TopTraining_iOS/ios_app
+        run: |
+          xcodebuild \
+            -project TopTraining.xcodeproj \
+            -scheme TopTraining \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$PWD/build/Release-iphoneos" \
+            build
+
+      - name: Package TopTraining-unsigned.ipa (pronto p/ Sideloadly/AltStore)
+        working-directory: TopTraining_iOS/ios_app
+        run: |
+          mkdir -p build/Payload
+          cp -r build/Release-iphoneos/TopTraining.app build/Payload/
+          cd build
+          zip -r TopTraining-unsigned.ipa Payload
+
+      - name: Upload TopTraining-unsigned.ipa Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TopTraining-iOS-IPA
+          path: TopTraining_iOS/ios_app/build/TopTraining-unsigned.ipa
+          retention-days: 30

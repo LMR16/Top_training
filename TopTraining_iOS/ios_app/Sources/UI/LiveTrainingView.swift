@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AVFoundation
 
 /// Tela 4 (Paisagem 16:9) — Otimizada para tela compacta do iPhone SE 2 (4.7" / A13 Bionic).

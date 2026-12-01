@@ -67,22 +67,13 @@ Top_training/
 │   ├── saves_good_videos/          # Vídeos validados salvos pelo usuário
 │   └── detect/                     # Saídas brutas de testes do YOLO
 │
-├── docs/                           # Documentação do projeto
-│   ├── projeto_ios_top_training.md # [SPEC iOS] Especificação completa de implementação do app iOS (CoreML, requisitos, módulos, sync PC)
-│   ├── plano_evolucao_ios.md       # [ROADMAP] Plano comparativo de migração para iOS (WASB vs YOLO, inventário clean)
-│   ├── arquitetura_geral.png       # [IMAGEM] Diagrama Macro da arquitetura (Entrada, API, CV, Front-End)
-│   ├── arquitetura_detalhada.png    # [IMAGEM] Diagrama Técnico Detalhado (PyTorch, OpenCV, NumPy, Pandas, Homografia)
-│   ├── arquitetura_completa.png    # [IMAGEM] Painel consolidado em alta definição (300 DPI)
-│   ├── arquitetura_app_js.md       # Especificação das 20 decisões do App JS + FastAPI e Trabalhos Futuros (Smartwatch)
-│   ├── plano_acao_latencia_video.md # Plano de ação técnico para redução de latência e transmissão de vídeo
-│   ├── Entrega_2/
-│   │   ├── PI_entrega_2.tex                 # Relatório LaTeX atualizado (Entrega 2) com foco no App, Colab, Casos de Uso e Sequência
-│   │   ├── Projeto_integrador_rel_1 (1).tex # Versão anterior do relatório
-│   │   ├── Projeto_integrador_rel_1 (1).pdf
-│   │   ├── Projeto_integrador_rel_1.md      # Transcrição do relatório 1 em Markdown
-│   │   ├── requisitos_status.png            # Imagem 16:9 de status dos requisitos
-│   │   └── img/                             # Figuras da interface, do treino e diagramas de arquitetura (.png / .jpg)
-│   ├── escopo.md, arquitetura.md, roteiro.md, treino_modelo.md
+├── docs/                           # [DOCUMENTAÇÃO CENTRALIZADA] Todas as consultas, planos e relatórios
+│   ├── INDICE_GERAL.md             # Índice navegável de todos os .md do projeto
+│   ├── RELATORIO_EVOLUCAO_TECNICA_COMPLETA.md # Documento mestre consolidado para o relatório acadêmico (PC + WASB + 14 Keypoints + iOS SE 2)
+│   ├── 01_arquitetura_e_especificacoes/       # escopo, arquitetura, project_specs, interface_app e diagramas PNG (300 DPI)
+│   ├── 02_ia_modelos_e_treino/                # treino_modelo (YOLO), roteiro e colab_setup_wasb_court (WASB + 14 Keypoints + CoreML)
+│   ├── 03_planos_de_melhoria_e_ios/           # plano_acao_latencia_video, plano_evolucao_ios, projeto_ios_top_training e plano_acao_iphone_se2
+│   └── Entrega_2/                             # Relatórios LaTeX/PDF (PI_entrega_2.tex) e imagens (img/)
 │
 └── skills/
     ├── resume.md                   # Este arquivo de referência rápida geral do projeto

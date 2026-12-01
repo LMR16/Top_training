@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 /// Tela 3 (Retrato) — Preparação Ultra-Limpa: Fonte (Câmera ou Galeria) + Nível + Toque na Quadra 2D.
 struct CourtPrepView: View {
