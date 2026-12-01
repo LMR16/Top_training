@@ -25,6 +25,7 @@ targets:
           - "**/.gitkeep"
     settings:
       base:
+        GENERATE_INFOPLIST_FILE: "YES"
         INFOPLIST_KEY_CFBundleDisplayName: "Top Training"
         INFOPLIST_KEY_NSCameraUsageDescription: "O Top Training usa a câmera para detectar a quadra e rastrear a bola de tênis em tempo real."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Permite selecionar vídeos de treino gravados na sua Galeria para análise completa de quiques."
