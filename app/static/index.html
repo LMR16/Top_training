@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=stealth3" />
+  <link rel="stylesheet" href="/static/style.css?v=stealth4" />
 </head>
 <body class="bg-vivid">
   <!-- Camada de Imagem de Fundo (coloque sua imagem em app/static/bg_tennis.jpg ou bg_tennis.png) -->
@@ -146,7 +146,13 @@
             </div>
 
             <div id="video-select-box" style="margin-top: 10px;">
-              <select id="select-video-file" class="input"></select>
+              <div class="input-with-btn">
+                <select id="select-video-file" class="input"></select>
+                <button type="button" class="btn-ghost-sm btn-upload-video" onclick="triggerVideoUpload()" title="Procurar vídeo em qualquer pasta do PC">
+                  Procurar...
+                </button>
+              </div>
+              <small id="upload-status-msg" class="subtle" style="display:none; font-size:0.72rem; margin-top:4px;"></small>
             </div>
             <div id="camera-select-box" style="margin-top: 10px; display: none;">
               <select id="select-camera-index" class="input"></select>
@@ -154,7 +160,19 @@
           </div>
 
           <div class="prep-step-group">
-            <label class="minimal-label">2. Nível de divisão da quadra</label>
+            <label class="minimal-label">2. Modelo de IA (Cor do Rastro)</label>
+            <div class="segmented-control">
+              <button type="button" id="seg-model-wasb" class="seg-btn model-pill wasb active" onclick="selectModelType('wasb')">
+                <span class="model-dot dot-wasb"></span> WASB
+              </button>
+              <button type="button" id="seg-model-yolo" class="seg-btn model-pill yolo" onclick="selectModelType('yolo')">
+                <span class="model-dot dot-yolo"></span> YOLOv8
+              </button>
+            </div>
+          </div>
+
+          <div class="prep-step-group">
+            <label class="minimal-label">3. Nível de divisão da quadra</label>
             <div class="segmented-control">
               <button type="button" class="seg-btn level-pill active" data-level="basico" onclick="selectLevel('basico')">
                 Básico
@@ -169,7 +187,7 @@
           </div>
 
           <div class="prep-step-group">
-            <label class="minimal-label">3. Zona-foco selecionada</label>
+            <label class="minimal-label">4. Zona-foco selecionada</label>
             <div class="selected-zone-pill">
               <span class="zone-dot"></span>
               <strong id="zone-lbl-target">Zona 1</strong>
@@ -318,12 +336,21 @@
             </div>
 
             <div id="calib-video-select-box" style="margin-top: 8px;">
-              <select id="calib-select-video" class="input" onchange="onCalibSourceIdChange()"></select>
+              <div class="input-with-btn">
+                <select id="calib-select-video" class="input" onchange="onCalibSourceIdChange()"></select>
+                <button type="button" class="btn-ghost-sm btn-upload-video" onclick="triggerVideoUpload()" title="Procurar vídeo no computador">
+                  Procurar...
+                </button>
+              </div>
             </div>
             <div id="calib-camera-select-box" style="margin-top: 8px; display: none;">
               <select id="calib-select-camera" class="input" onchange="onCalibSourceIdChange()"></select>
             </div>
           </div>
+
+          <button id="btn-auto-calib" class="btn-ai-auto full-width" onclick="runAutoCalibration()">
+            Auto-Calibrar Quadra (IA 14 Pontos)
+          </button>
 
           <div class="calib-divider"></div>
 
@@ -477,6 +504,9 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=stealth3"></script>
+  <!-- Input oculto para procurar e importar vídeo do computador -->
+  <input type="file" id="hidden-video-upload" accept=".mp4,.mov,.avi,.mkv,video/*" style="display: none;" onchange="onVideoFileChosen(event)" />
+
+  <script src="/static/app.js?v=stealth4"></script>
 </body>
 </html>

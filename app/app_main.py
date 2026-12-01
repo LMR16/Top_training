@@ -19,7 +19,9 @@ if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 from trackers.ball_tracker import BallTracker
+from trackers.wasb_tracker import WASBTracker
 from app.core.homography import HomographyManager
+from app.core.court_detector import AutoCourtDetector
 from app.core.game_engine import GameEngine
 from app.core.storage import StorageManager
 
@@ -52,7 +54,12 @@ MODEL_PATH = os.path.join(ROOT_DIR, "models", "yolov8_best_2.pt")
 if not os.path.exists(MODEL_PATH):
     MODEL_PATH = os.path.join(ROOT_DIR, "models", "yolov8_best.pt")
 
+WASB_MODEL_PATH = os.path.join(ROOT_DIR, "models", "wasb_tennis_best.pth.tar")
+COURT_MODEL_PATH = os.path.join(ROOT_DIR, "models", "model_tennis_court_det.pt")
+
 _tracker_instance = None
+_wasb_instance = None
+_court_detector_instance = None
 _tracker_lock = threading.Lock()
 
 
@@ -62,6 +69,22 @@ def get_tracker() -> BallTracker:
         if _tracker_instance is None:
             _tracker_instance = BallTracker(MODEL_PATH)
         return _tracker_instance
+
+
+def get_wasb_tracker() -> WASBTracker:
+    global _wasb_instance
+    with _tracker_lock:
+        if _wasb_instance is None:
+            _wasb_instance = WASBTracker(WASB_MODEL_PATH)
+        return _wasb_instance
+
+
+def get_court_detector() -> AutoCourtDetector:
+    global _court_detector_instance
+    with _tracker_lock:
+        if _court_detector_instance is None:
+            _court_detector_instance = AutoCourtDetector(COURT_MODEL_PATH)
+        return _court_detector_instance
 
 
 def _open_camera_low_latency(cam_idx: int) -> cv2.VideoCapture:
@@ -156,8 +179,15 @@ class StartTrainingRequest(BaseModel):
     player: str
     level: str
     target_zone: int
-    source_type: str  # "video" ou "camera"
-    source_id: str    # nome do arquivo ou índice "0", "1", "2"
+    source_type: str       # "video" ou "camera"
+    source_id: str         # nome do arquivo ou índice "0", "1", "2"
+    model_type: str = "wasb"  # "wasb" (verde) ou "yolo" (azul)
+
+
+class AutoCalibrateRequest(BaseModel):
+    source_type: str = "video"
+    source_id: str = ""
+    side: str = "near"     # "near" (meia-quadra próxima) ou "far" (meia-quadra oposta)
 
 
 class VideoControlRequest(BaseModel):
@@ -201,6 +231,11 @@ def api_init():
             {"id": "2", "label": "Câmera 2 (Externa)"}
         ],
         "homography": homography.to_dict(),
+        "models_available": {
+            "wasb": os.path.exists(WASB_MODEL_PATH),
+            "yolo": os.path.exists(MODEL_PATH),
+            "court_auto": os.path.exists(COURT_MODEL_PATH)
+        },
         "zones": {
             "basico": game_engine.get_zones("basico"),
             "medio": game_engine.get_zones("medio"),
@@ -287,6 +322,91 @@ def api_calibrate(req: CalibrateRequest):
     }
 
 
+@app.post("/api/videos/upload")
+async def api_upload_video(request: Request, filename: str = "video_importado.mp4"):
+    """Importa qualquer vídeo selecionado pelo usuário no PC direto para src/input_videos/."""
+    base = os.path.basename(filename).strip()
+    if not base:
+        raise HTTPException(status_code=400, detail="Nome de arquivo inválido.")
+    ext = os.path.splitext(base)[1].lower()
+    if ext not in (".mp4", ".mov", ".avi", ".mkv"):
+        raise HTTPException(status_code=400, detail="Formato não suportado. Use .mp4, .mov, .avi ou .mkv.")
+
+    vid_dir = os.path.join(ROOT_DIR, "src", "input_videos")
+    os.makedirs(vid_dir, exist_ok=True)
+    dest_path = os.path.join(vid_dir, base)
+
+    total_bytes = 0
+    with open(dest_path, "wb") as out_f:
+        async for chunk in request.stream():
+            if chunk:
+                out_f.write(chunk)
+                total_bytes += len(chunk)
+
+    if total_bytes == 0:
+        try:
+            os.remove(dest_path)
+        except OSError:
+            pass
+        raise HTTPException(status_code=400, detail="Arquivo vazio.")
+
+    return {
+        "filename": base,
+        "size_mb": round(total_bytes / (1024 * 1024), 2),
+        "videos": list_input_videos()
+    }
+
+
+@app.post("/api/calibrate/auto")
+def api_calibrate_auto(req: AutoCalibrateRequest):
+    """Detecta automaticamente os 14 keypoints da quadra (IA) e calcula os 4 cantos da meia-quadra."""
+    detector = get_court_detector()
+    if not detector.is_available():
+        raise HTTPException(status_code=404, detail="Peso models/model_tennis_court_det.pt não encontrado.")
+
+    if req.source_type == "camera":
+        cam_idx = int(req.source_id) if str(req.source_id).isdigit() else 0
+        actual_id = str(cam_idx)
+        cap = _open_camera_low_latency(cam_idx)
+    else:
+        videos = list_input_videos()
+        vid_name = req.source_id if req.source_id in videos else (videos[0] if videos else "")
+        if not vid_name:
+            raise HTTPException(status_code=404, detail="Nenhum vídeo encontrado.")
+        actual_id = vid_name
+        cap = cv2.VideoCapture(os.path.join(ROOT_DIR, "src", "input_videos", vid_name))
+        total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+        if total > 15:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, 10)
+
+    ret, frame = cap.read()
+    cap.release()
+    if not ret or frame is None:
+        raise HTTPException(status_code=400, detail="Não foi possível capturar frame para auto-calibração.")
+
+    res = detector.detect_half_court(frame, side=req.side)
+    if not res.get("ok") or len(res.get("pixel_points", [])) != 4:
+        raise HTTPException(
+            status_code=422,
+            detail=f"A IA detectou apenas {res.get('detected_keypoints', 0)}/14 pontos nesta câmera. Ajuste os 4 cantos manualmente."
+        )
+
+    src_key = f"{req.source_type}:{actual_id}"
+    cal = homography.calibrate(res["pixel_points"], width_m=8.23, length_m=11.885, source_key=src_key)
+    storage.save_homography(cal)
+    return {
+        "ok": True,
+        "detected_keypoints": res["detected_keypoints"],
+        "mean_error_px": res["mean_error_px"],
+        "homography": cal,
+        "zones": {
+            "basico": game_engine.get_zones("basico"),
+            "medio": game_engine.get_zones("medio"),
+            "avancado": game_engine.get_zones("avancado")
+        }
+    }
+
+
 @app.post("/api/validate_point")
 def api_validate_point(req: ValidatePointRequest):
     if not homography.is_calibrated():
@@ -318,12 +438,70 @@ def _ensure_default_calibration(w: int, h: int, source_key: str = ""):
         storage.save_homography(cal)
 
 
+def _draw_tech_ball_trail(vis: np.ndarray, trail_pts: list, curr_pt, model_type: str):
+    """
+    Desenha rastro cônico curto (~9 frames) e semitransparente com estética tecnológica:
+      - WASB:   Verde Esmeralda translúcido (#10b981 / #34d399)
+      - YOLOv8: Azul Ciano translúcido (#38bdf8 / #7dd3fc)
+    """
+    is_wasb = (model_type == "wasb")
+    # Cores em BGR (OpenCV)
+    glow_bgr = (129, 185, 16) if is_wasb else (248, 189, 56)     # Verde Esmeralda vs Azul Ciano
+    core_bgr = (153, 211, 52) if is_wasb else (252, 224, 140)    # Núcleo luminoso
+
+    n_pts = len(trail_pts)
+    if n_pts >= 2:
+        h, w = vis.shape[:2]
+        xs = [p[0] for p in trail_pts]
+        ys = [p[1] for p in trail_pts]
+        pad = 14
+        rx1, ry1 = max(0, min(xs) - pad), max(0, min(ys) - pad)
+        rx2, ry2 = min(w, max(xs) + pad), min(h, max(ys) + pad)
+
+        if rx2 > rx1 and ry2 > ry1:
+            roi = vis[ry1:ry2, rx1:rx2]
+            # Camada 1: halo translúcido progressivo
+            for k in range(1, n_pts):
+                t = k / float(n_pts - 1)  # 0 (cauda) -> 1 (ponta)
+                p1 = (trail_pts[k - 1][0] - rx1, trail_pts[k - 1][1] - ry1)
+                p2 = (trail_pts[k][0] - rx1, trail_pts[k][1] - ry1)
+
+                # Evita ligar saltos longos (corte ou lacuna)
+                if np.hypot(p2[0] - p1[0], p2[1] - p1[1]) > 140:
+                    continue
+
+                seg_layer = roi.copy()
+                outer_thick = max(2, int(2 + t * 5))
+                inner_thick = max(1, int(1 + t * 2))
+                cv2.line(seg_layer, p1, p2, glow_bgr, outer_thick, cv2.LINE_AA)
+                cv2.line(seg_layer, p1, p2, core_bgr, inner_thick, cv2.LINE_AA)
+                alpha = 0.14 + 0.44 * (t ** 1.35)
+                cv2.addWeighted(seg_layer, alpha, roi, 1.0 - alpha, 0, dst=roi)
+
+    if curr_pt is not None:
+        cx, cy = curr_pt
+        h, w = vis.shape[:2]
+        pad = 16
+        rx1, ry1 = max(0, cx - pad), max(0, cy - pad)
+        rx2, ry2 = min(w, cx + pad), min(h, cy + pad)
+        if rx2 > rx1 and ry2 > ry1:
+            roi = vis[ry1:ry2, rx1:rx2]
+            halo = roi.copy()
+            cv2.circle(halo, (cx - rx1, cy - ry1), 10, glow_bgr, -1, cv2.LINE_AA)
+            cv2.addWeighted(halo, 0.32, roi, 0.68, 0, dst=roi)
+        cv2.circle(vis, (cx, cy), 5, core_bgr, -1, cv2.LINE_AA)
+        cv2.circle(vis, (cx, cy), 6, (255, 255, 255), 1, cv2.LINE_AA)
+
+
 def _run_video_session(req: StartTrainingRequest):
     """
-    Analisa o vídeo como um todo (sem carregar todos os frames na RAM de uma vez),
-    calcula todos os quiques e estatísticas de zonas, dispara a popup 'Vídeo Analisado'
-    e reproduz o vídeo anotado em alta resolução com suporte a Pause/Seek.
+    Analisa o vídeo como um todo (usando WASB ou YOLOv8), calcula quiques e estatísticas de zonas,
+    dispara a popup 'Vídeo Analisado' e reproduz o vídeo anotado com rastro translúcido moderno.
     """
+    model_type = (req.model_type or "wasb").lower()
+    if model_type == "wasb" and not os.path.exists(WASB_MODEL_PATH):
+        model_type = "yolo"
+
     vid_path = os.path.join(ROOT_DIR, "src", "input_videos", req.source_id)
     cap = cv2.VideoCapture(vid_path)
     if not cap.isOpened():
@@ -341,16 +519,17 @@ def _run_video_session(req: StartTrainingRequest):
 
     _ensure_default_calibration(w, h, source_key=f"video:{req.source_id}")
 
+    model_label = "WASB" if model_type == "wasb" else "YOLOv8"
     with training_state.lock:
         training_state.fps = fps
         training_state.total_frames = max(1, total_frames)
         training_state.analyzing = True
         training_state.analysis_done = False
-        training_state.status_msg = "Verificando detecções do vídeo..."
+        training_state.status_msg = f"Verificando detecções ({model_label})..."
 
     os.makedirs(os.path.join(ROOT_DIR, "stubs"), exist_ok=True)
     video_stem = os.path.splitext(os.path.basename(vid_path))[0]
-    model_stem = os.path.splitext(os.path.basename(MODEL_PATH))[0]
+    model_stem = "wasb_tennis_best" if model_type == "wasb" else os.path.splitext(os.path.basename(MODEL_PATH))[0]
     stub_path = os.path.join(ROOT_DIR, "stubs", f"{video_stem}_{model_stem}_detections.pkl")
 
     detections = None
@@ -367,53 +546,80 @@ def _run_video_session(req: StartTrainingRequest):
         except Exception:
             detections = None
 
-    # Se não houver stub salvo, analisa frame a frame sem estourar a memória RAM
+    # Se não houver stub salvo para este modelo, analisa frame a frame
     if detections is None:
-        tracker = get_tracker()
         detections = []
-        prev_gray = None
-        last_center = None
-        last_det_idx = -999
         idx = 0
 
-        while not training_state.stop_requested:
-            ret, frame = cap.read()
-            if not ret or frame is None:
-                break
+        if model_type == "wasb":
+            wasb = get_wasb_tracker()
+            wasb.reset()
+            while not training_state.stop_requested:
+                ret, frame = cap.read()
+                if not ret or frame is None:
+                    break
+                ball_dict = wasb.detect_frame(frame)
+                detections.append(ball_dict)
+                idx += 1
 
-            curr_gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            ball_dict = tracker.detect_frame(
-                frame,
-                curr_gray=curr_gray,
-                prev_gray=prev_gray,
-                last_center=last_center,
-                frames_since_last=(idx - last_det_idx)
-            )
-            if 1 in ball_dict:
-                x1, y1, x2, y2 = ball_dict[1]
-                last_center = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
-                last_det_idx = idx
+                pct = min(100, int((idx / max(1, total_frames)) * 100))
+                with training_state.lock:
+                    training_state.current_frame_idx = idx
+                    training_state.status_msg = f"Analisando com WASB... {pct}% ({idx}/{total_frames})"
 
-            detections.append(ball_dict)
-            prev_gray = curr_gray
-            idx += 1
+                if idx % 8 == 0:
+                    small = cv2.resize(frame, (640, 360))
+                    cv2.putText(
+                        small, f"WASB Analise: {pct}%", (20, 40),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.85, (129, 185, 16), 2, cv2.LINE_AA
+                    )
+                    ok, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
+                    if ok:
+                        with training_state.lock:
+                            training_state.latest_jpeg = buf.tobytes()
+        else:
+            tracker = get_tracker()
+            prev_gray = None
+            last_center = None
+            last_det_idx = -999
 
-            pct = min(100, int((idx / max(1, total_frames)) * 100))
-            with training_state.lock:
-                training_state.current_frame_idx = idx
-                training_state.status_msg = f"Analisando vídeo como um todo... {pct}% ({idx}/{total_frames})"
+            while not training_state.stop_requested:
+                ret, frame = cap.read()
+                if not ret or frame is None:
+                    break
 
-            # A cada 8 frames atualiza um preview leve do progresso
-            if idx % 8 == 0:
-                small = cv2.resize(frame, (640, 360))
-                cv2.putText(
-                    small, f"Analisando Video: {pct}%", (20, 40),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 230, 118), 2, cv2.LINE_AA
+                curr_gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                ball_dict = tracker.detect_frame(
+                    frame,
+                    curr_gray=curr_gray,
+                    prev_gray=prev_gray,
+                    last_center=last_center,
+                    frames_since_last=(idx - last_det_idx)
                 )
-                ok, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
-                if ok:
-                    with training_state.lock:
-                        training_state.latest_jpeg = buf.tobytes()
+                if 1 in ball_dict:
+                    x1, y1, x2, y2 = ball_dict[1]
+                    last_center = ((x1 + x2) / 2.0, (y1 + y2) / 2.0)
+                    last_det_idx = idx
+
+                detections.append(ball_dict)
+                prev_gray = curr_gray
+                idx += 1
+
+                pct = min(100, int((idx / max(1, total_frames)) * 100))
+                with training_state.lock:
+                    training_state.current_frame_idx = idx
+                    training_state.status_msg = f"Analisando com YOLOv8... {pct}% ({idx}/{total_frames})"
+
+                if idx % 8 == 0:
+                    small = cv2.resize(frame, (640, 360))
+                    cv2.putText(
+                        small, f"YOLOv8 Analise: {pct}%", (20, 40),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.85, (248, 189, 56), 2, cv2.LINE_AA
+                    )
+                    ok, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
+                    if ok:
+                        with training_state.lock:
+                            training_state.latest_jpeg = buf.tobytes()
 
         if not training_state.stop_requested and detections:
             try:
@@ -508,31 +714,34 @@ def _run_video_session(req: StartTrainingRequest):
 
         vis = cv2.resize(frame, (out_w, out_h))
 
-        # Desenha polígono da quadra calibrada
-        cv2.polylines(vis, [poly_scaled], isClosed=True, color=(255, 200, 40), thickness=2, lineType=cv2.LINE_AA)
+        # Desenha polígono discreto da quadra calibrada (verde esmeralda translúcido)
+        poly_overlay = vis.copy()
+        cv2.polylines(poly_overlay, [poly_scaled], isClosed=True, color=(129, 185, 16), thickness=2, lineType=cv2.LINE_AA)
+        cv2.addWeighted(poly_overlay, 0.72, vis, 0.28, 0, dst=vis)
 
-        # Desenha rastro recente da bola (últimos 18 frames)
+        # Rastro cônico curto (~9 frames) e semitransparente (Verde WASB / Azul YOLOv8)
         trail_pts = []
-        for t_idx in range(max(0, curr_idx - 18), curr_idx + 1):
+        for t_idx in range(max(0, curr_idx - 8), curr_idx + 1):
             if t_idx < len(detections) and 1 in detections[t_idx]:
                 bx1, by1, bx2, by2 = detections[t_idx][1]
                 tcx = int(((bx1 + bx2) / 2.0) * sx)
                 tcy = int(((by1 + by2) / 2.0) * sy)
                 trail_pts.append((tcx, tcy))
-        for k in range(1, len(trail_pts)):
-            cv2.line(vis, trail_pts[k - 1], trail_pts[k], (0, 230, 255), 2, cv2.LINE_AA)
 
-        # Desenha bola no frame atual
+        curr_pt = None
         if curr_idx < len(detections) and 1 in detections[curr_idx]:
             x1, y1, x2, y2 = detections[curr_idx][1]
-            cx, cy = int(((x1 + x2) / 2.0) * sx), int(((y1 + y2) / 2.0) * sy)
-            cv2.circle(vis, (cx, cy), 7, (0, 255, 110), -1, cv2.LINE_AA)
-            cv2.rectangle(
-                vis,
-                (int(x1 * sx), int(y1 * sy)),
-                (int(x2 * sx), int(y2 * sy)),
-                (0, 255, 255), 2
-            )
+            curr_pt = (int(((x1 + x2) / 2.0) * sx), int(((y1 + y2) / 2.0) * sy))
+
+        _draw_tech_ball_trail(vis, trail_pts, curr_pt, model_type)
+
+        # Selo discreto no canto superior indicando qual modelo está rastreando
+        badge_color = (129, 185, 16) if model_type == "wasb" else (248, 189, 56)
+        badge_bg = vis[12:38, 14:128].copy()
+        cv2.rectangle(badge_bg, (0, 0), (114, 26), (15, 15, 18), -1)
+        cv2.addWeighted(badge_bg, 0.72, vis[12:38, 14:128], 0.28, 0, dst=vis[12:38, 14:128])
+        cv2.circle(vis, (27, 25), 4, badge_color, -1, cv2.LINE_AA)
+        cv2.putText(vis, model_label, (38, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (245, 245, 248), 1, cv2.LINE_AA)
 
         # Desenha todos os quiques no vídeo
         for e in all_events:

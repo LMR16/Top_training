@@ -9,6 +9,7 @@ const state = {
   hoveredZone: -1,
   sourceType: "video",
   sourceId: "",
+  modelType: "wasb",
   soundEnabled: true,
   homography: {
     calibrated: false,
@@ -373,6 +374,131 @@ function getSelectedSourceId() {
     ? document.getElementById("calib-select-video") || document.getElementById("select-video-file")
     : document.getElementById("select-video-file");
   return (el && el.value) ? el.value : "";
+}
+
+function selectModelType(model) {
+  state.modelType = model;
+  const bWasb = document.getElementById("seg-model-wasb");
+  const bYolo = document.getElementById("seg-model-yolo");
+  if (bWasb) bWasb.classList.toggle("active", model === "wasb");
+  if (bYolo) bYolo.classList.toggle("active", model === "yolo");
+}
+
+function triggerVideoUpload() {
+  const inp = document.getElementById("hidden-video-upload");
+  if (inp) {
+    inp.value = "";
+    inp.click();
+  }
+}
+
+async function onVideoFileChosen(evt) {
+  const file = evt.target.files && evt.target.files[0];
+  if (!file) return;
+
+  const statusEl = document.getElementById("upload-status-msg");
+  const infoEl = document.getElementById("calib-instruction");
+  if (statusEl) {
+    statusEl.style.display = "block";
+    statusEl.textContent = `Importando ${file.name}...`;
+  }
+  if (infoEl && state.currentView === "calibrate") {
+    infoEl.textContent = `Importando ${file.name}...`;
+  }
+
+  try {
+    const res = await fetch(`/api/videos/upload?filename=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      alert(err.detail || "Erro ao importar vídeo.");
+      return;
+    }
+    const data = await res.json();
+
+    // Atualiza os dois dropdowns de vídeo e seleciona o recém-importado
+    const vidSel = document.getElementById("select-video-file");
+    const calibVidSel = document.getElementById("calib-select-video");
+    [vidSel, calibVidSel].forEach(sel => {
+      if (!sel) return;
+      sel.innerHTML = "";
+      (data.videos || []).forEach(v => {
+        const opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v;
+        sel.appendChild(opt);
+      });
+      sel.value = data.filename;
+    });
+    state.sourceId = data.filename;
+    setSourceType("video");
+
+    if (statusEl) {
+      statusEl.textContent = `✓ ${data.filename} pronto (${data.size_mb} MB)`;
+      setTimeout(() => { statusEl.style.display = "none"; }, 3000);
+    }
+
+    if (state.currentView === "calibrate") {
+      await loadCalibrationSnapshot();
+    }
+  } catch (e) {
+    alert("Falha ao enviar o vídeo selecionado.");
+  }
+}
+
+async function runAutoCalibration() {
+  const btn = document.getElementById("btn-auto-calib");
+  const info = document.getElementById("calib-instruction");
+  const origText = btn ? btn.textContent : "";
+
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Detectando 14 pontos (IA)...";
+  }
+  if (info) info.textContent = "Rodando rede neural de detecção de quadra...";
+
+  try {
+    const srcId = getSelectedSourceId();
+    const res = await fetch("/api/calibrate/auto", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        source_type: state.sourceType,
+        source_id: srcId,
+        side: "near"
+      })
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      alert(err.detail || "Não foi possível auto-calibrar neste frame.");
+      if (info) info.textContent = "Ajuste os 4 cantos manualmente arrastando os pontos.";
+      return;
+    }
+
+    const data = await res.json();
+    state.homography = data.homography;
+    state.zones = data.zones;
+    if (data.homography && data.homography.pixel_points && data.homography.pixel_points.length === 4) {
+      state.calibPoints = data.homography.pixel_points.map(p => [p[0], p[1]]);
+      drawCalibrationCanvas();
+      document.getElementById("val-reproj").textContent = `${data.mean_error_px} px`;
+      updateHubCalibrationBadge();
+      if (info) {
+        info.textContent = `✓ Auto-calibrado (${data.detected_keypoints}/14 pontos)! Você pode arrastar qualquer canto para ajuste fino.`;
+      }
+    }
+  } catch (e) {
+    alert("Erro de comunicação ao executar Auto-Calibração.");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
+  }
 }
 
 function selectLevel(lvl) {
@@ -831,7 +957,8 @@ async function startTrainingSession() {
       level: state.level,
       target_zone: state.targetZone,
       source_type: state.sourceType,
-      source_id: state.sourceId
+      source_id: state.sourceId,
+      model_type: state.modelType
     })
   });
 

@@ -2326,6 +2326,74 @@
             "score_after": 0
           }
         ]
+      },
+      {
+        "date": "01/12/2026 18:00",
+        "level": "basico",
+        "target_zone": 1,
+        "source": "video:treino_3.mp4",
+        "score": 10,
+        "hits": 1,
+        "misses": 1,
+        "total_shots": 2,
+        "accuracy": 50.0,
+        "events": [
+          {
+            "shot_number": 1,
+            "frame": 81,
+            "time_sec": 2.7,
+            "pixel_u": 715.6,
+            "pixel_v": 733.8,
+            "x_m": 1.634,
+            "y_m": 3.6,
+            "zone_id": 0,
+            "zone_name": "Esquerda (Cruzada)",
+            "target_zone": 1,
+            "is_hit": false,
+            "score_after": 0
+          },
+          {
+            "shot_number": 2,
+            "frame": 173,
+            "time_sec": 5.77,
+            "pixel_u": 1214.1,
+            "pixel_v": 720.6,
+            "x_m": 6.657,
+            "y_m": 4.029,
+            "zone_id": 1,
+            "zone_name": "Direita (Paralela)",
+            "target_zone": 1,
+            "is_hit": true,
+            "score_after": 10
+          }
+        ]
+      },
+      {
+        "date": "01/12/2026 18:11",
+        "level": "basico",
+        "target_zone": 1,
+        "source": "video:treino_3.mp4",
+        "score": 0,
+        "hits": 0,
+        "misses": 1,
+        "total_shots": 1,
+        "accuracy": 0.0,
+        "events": [
+          {
+            "shot_number": 1,
+            "frame": 81,
+            "time_sec": 2.7,
+            "pixel_u": 719.0,
+            "pixel_v": 732.2,
+            "x_m": 1.666,
+            "y_m": 3.654,
+            "zone_id": 0,
+            "zone_name": "Esquerda (Cruzada)",
+            "target_zone": 1,
+            "is_hit": false,
+            "score_after": 0
+          }
+        ]
       }
     ]
   },

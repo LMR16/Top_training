@@ -19,12 +19,14 @@ import coremltools as ct
 
 
 class CourtDetectorWrapper(nn.Module):
+    """Recebe RGB padrão do iOS (0..1) e converte para BGR internamente (formato de treino do TennisCourtDetector)."""
     def __init__(self, base_model: nn.Module):
         super().__init__()
         self.base_model = base_model
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return torch.sigmoid(self.base_model(x))
+        x_bgr = torch.cat([x[:, 2:3, :, :], x[:, 1:2, :, :], x[:, 0:1, :, :]], dim=1)
+        return torch.sigmoid(self.base_model(x_bgr))
 
 
 def export_court_to_coreml(
@@ -70,5 +72,9 @@ if __name__ == "__main__":
     from tracknet import BallTrackerNet
 
     net = BallTrackerNet(out_channels=15)
-    net.load_state_dict(torch.load(args.weights, map_location="cpu"))
+    try:
+        sd = torch.load(args.weights, map_location="cpu", weights_only=False)
+    except TypeError:
+        sd = torch.load(args.weights, map_location="cpu")
+    net.load_state_dict(sd)
     export_court_to_coreml(net, output_path=args.out)
