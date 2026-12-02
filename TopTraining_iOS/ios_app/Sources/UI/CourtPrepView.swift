@@ -138,8 +138,9 @@ struct GalleryMovieTransferable: Transferable {
         FileRepresentation(contentType: .movie) { movie in
             SentTransferredFile(movie.url)
         } importing: { received in
+            let ext = received.file.pathExtension.isEmpty ? "mov" : received.file.pathExtension
             let copyURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("toptraining_gallery_\(UUID().uuidString).mov")
+                .appendingPathComponent("toptraining_gallery_\(UUID().uuidString).\(ext)")
             try FileManager.default.copyItem(at: received.file, to: copyURL)
             return Self(url: copyURL)
         }

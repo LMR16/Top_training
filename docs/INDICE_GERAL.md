@@ -9,6 +9,18 @@ Todos os documentos de consulta técnica, especificações, guias de IA e planos
 
 ---
 
+## `Resumos/` — Um Documento Técnico por Tecnologia / Engine (Conceito + Uso PC/iOS + Comparativos)
+- [01_WASB_Rastreamento_Bola.md](Resumos/01_WASB_Rastreamento_Bola.md) — WASB (HRNet 3 frames $\to$ Heatmap subpixel), uso em PyTorch no PC vs. CoreML FP16 no Neural Engine do iPhone SE 2, e comparativo com o YOLOv8.
+- [02_YOLOv8_e_Roboflow.md](Resumos/02_YOLOv8_e_Roboflow.md) — Object Detection, anotação no Roboflow, Transfer Learning no Colab, filtro `cv2.absdiff` e papel atual como modo comparativo (rastro azul).
+- [03_TennisCourtDetector_14_Keypoints.md](Resumos/03_TennisCourtDetector_14_Keypoints.md) — Keypoint Estimation (U-Net 15 canais), mapa dos 14 pontos ITF, correção BGR/RGB, refinamento `HoughLinesP`, homografia global e comparativo com a calibração manual.
+- [04_Homografia_2D_e_Geometria_Quadra.md](Resumos/04_Homografia_2D_e_Geometria_Quadra.md) — Matriz $H_{3\times 3}$, medidas oficiais ITF, `cv2.pointPolygonTest` no PC vs. `simd_double3x3` DLT 8×8 em Swift puro no iOS.
+- [05_Fisica_Quiques_AntiRebatida_e_GameEngine.md](Resumos/05_Fisica_Quiques_AntiRebatida_e_GameEngine.md) — Lei de restituição ($e < 1$), quique em perspectiva, descarte de rebatidas, zonas (2/3/6), cooldown de 1º quique e mapa de calor.
+- [06_CoreML_Apple_Neural_Engine_e_iOS.md](Resumos/06_CoreML_Apple_Neural_Engine_e_iOS.md) — Edge AI, quantização FP16, Apple Neural Engine no iPhone SE 2 (A13 / 3 GB RAM), `AVFoundation`, `CoreMotion`, `ThermalManager` e build sem Mac (XcodeGen + GitHub Actions + Sideloadly).
+- [07_OpenCV_PyTorch_NumPy_Pandas_e_Colab.md](Resumos/07_OpenCV_PyTorch_NumPy_Pandas_e_Colab.md) — Papel de cada biblioteca Python + comparativo de desempenho CPU vs. ONNX/DirectML vs. GPU dedicada vs. Serverless vs. iPhone SE 2.
+- [08_FastAPI_FrontEnd_SPA_e_Persistencia.md](Resumos/08_FastAPI_FrontEnd_SPA_e_Persistencia.md) — Back-end FastAPI/MJPEG, executável `TopTraining.exe`, interface *Stealth Dark Minimal* e persistência JSON (`SessionRepository`).
+
+---
+
 ## `01_arquitetura_e_especificacoes/` — Arquitetura, Interface e Requisitos
 - [escopo.md](01_arquitetura_e_especificacoes/escopo.md) — Escopo inicial e objetivos do projeto.
 - [arquitetura.md](01_arquitetura_e_especificacoes/arquitetura.md) — Arquitetura conceitual inicial do motor de visão computacional.

@@ -3,88 +3,130 @@ import CoreML
 import CoreVideo
 import CoreImage
 import CoreGraphics
+import ImageIO
 import simd
 
-/// Wrapper CoreML para `CourtKeypoints.mlpackage` (TennisCourtDetector — 14 pontos-chave oficiais).
-/// Mapa oficial de índices dos 14 keypoints:
-///   0,1: Duplas Fundo Distante  | 2,3: Duplas Fundo Próximo
-///   4,6: Simples Fundo Distante | 5,7: Simples Fundo Próximo
-///   8,9: Saque Distante         | 10,11: Saque Próximo | 12,13: T Central
-///
-/// Usa os 4 pontos da meia-quadra próxima [5, 7, 11, 10] -> (0,0), (8.23,0), (8.23,5.485), (0,5.485)
-/// para calcular a homografia e projetar os 2 cantos exatos da linha da rede (y = 11.885 m).
+/// Wrapper CoreML seguro (FP16/FP32) para `CourtKeypoints.mlpackage` (TennisCourtDetector — 14 pontos).
+/// Usa as mesmas 12 combinações oficiais do `CourtReference` (homografia global sobre todos os 14 keypoints)
+/// validadas em Python, carregando sob demanda e liberando da RAM após calibrar (ideal p/ iPhone SE 2).
 final class CourtDetectorCoreML {
     private let width = 640
     private let height = 360
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
-    /// Carrega sob demanda, executa em 1 frame e libera da memória (economiza RAM no iPhone SE 2).
-    func detectHalfCourtCorners(in pixelBuffer: CVPixelBuffer) -> [CGPoint]? {
-        let config = MLModelConfiguration()
-        config.computeUnits = .all
+    // Coordenadas de referência oficiais dos 14 pontos-chave do TennisCourtDetector
+    private let refKeypoints: [CGPoint] = [
+        CGPoint(x: 286, y: 561),   // 0: Duplas Fundo Distante Esq
+        CGPoint(x: 1379, y: 561),  // 1: Duplas Fundo Distante Dir
+        CGPoint(x: 286, y: 2935),  // 2: Duplas Fundo Próximo Esq
+        CGPoint(x: 1379, y: 2935), // 3: Duplas Fundo Próximo Dir
+        CGPoint(x: 423, y: 561),   // 4: Simples Fundo Distante Esq
+        CGPoint(x: 423, y: 2935),  // 5: Simples Fundo Próximo Esq
+        CGPoint(x: 1242, y: 561),  // 6: Simples Fundo Distante Dir
+        CGPoint(x: 1242, y: 2935), // 7: Simples Fundo Próximo Dir
+        CGPoint(x: 423, y: 1110),  // 8: Saque Distante Esq
+        CGPoint(x: 1242, y: 1110), // 9: Saque Distante Dir
+        CGPoint(x: 423, y: 2386),  // 10: Saque Próximo Esq
+        CGPoint(x: 1242, y: 2386), // 11: Saque Próximo Dir
+        CGPoint(x: 832, y: 1110),  // 12: T Saque Distante
+        CGPoint(x: 832, y: 2386)   // 13: T Saque Próximo
+    ]
 
-        guard let url = Bundle.main.url(forResource: "CourtKeypoints", withExtension: "mlmodelc")
-            ?? Bundle.main.url(forResource: "CourtKeypoints", withExtension: "mlpackage") else {
-            return nil
-        }
+    // As 12 combinações oficiais de 4 pontos para encontrar a melhor homografia global
+    private let courtConfigs: [[Int]] = [
+        [0, 1, 2, 3],
+        [4, 6, 5, 7],
+        [4, 1, 5, 3],
+        [0, 6, 2, 7],
+        [8, 9, 10, 11],
+        [8, 9, 5, 7],
+        [4, 6, 10, 11],
+        [6, 1, 7, 3],
+        [0, 4, 2, 5],
+        [8, 12, 10, 13],
+        [12, 9, 13, 11],
+        [10, 11, 5, 7]
+    ]
 
-        let model: MLModel
-        if let compiled = try? MLModel.compileModel(at: url), let m = try? MLModel(contentsOf: compiled, configuration: config) {
-            model = m
-        } else if let m = try? MLModel(contentsOf: url, configuration: config) {
-            model = m
-        } else {
-            return nil
-        }
-
-        guard let tensor = buildInputTensor(pixelBuffer: pixelBuffer),
+    /// Detecta os 14 keypoints e projeta os 4 cantos normalizados (0..1) da meia-quadra próxima:
+    /// [Fundo Esquerdo, Fundo Direito, Rede Direita, Rede Esquerda].
+    func detectHalfCourtCorners(
+        in pixelBuffer: CVPixelBuffer,
+        orientation: CGImagePropertyOrientation = .up
+    ) -> (corners: [CGPoint], detectedCount: Int)? {
+        guard let model = CoreMLArrayReader.loadBundledModel(named: "CourtKeypoints", computeUnits: .all),
+              let tensor = buildInputTensor(pixelBuffer: pixelBuffer, orientation: orientation),
               let provider = try? MLDictionaryFeatureProvider(dictionary: ["court_frame": MLFeatureValue(multiArray: tensor)]),
               let out = try? model.prediction(from: provider),
               let heatmaps = out.featureValue(for: "keypoints_heatmap")?.multiArrayValue else {
             return nil
         }
 
-        let planeSize = width * height
-        let ptr = heatmaps.dataPointer.bindMemory(to: Float.self, capacity: 15 * planeSize)
-
-        func detectKeypoint(_ kIdx: Int) -> CGPoint? {
-            let offset = kIdx * planeSize
-            var bestV: Float = 0
-            var bestI = 0
-            for i in 0..<planeSize {
-                let v = ptr[offset + i]
-                if v > bestV { bestV = v; bestI = i }
+        var detected: [CGPoint?] = Array(repeating: nil, count: 14)
+        var count = 0
+        for k in 0..<14 {
+            if let pk = CoreMLArrayReader.extractSubpixelPeak(
+                from: heatmaps,
+                channel: k,
+                height: height,
+                width: width,
+                threshold: 0.35
+            ) {
+                detected[k] = CGPoint(x: pk.x, y: pk.y)
+                count += 1
             }
-            guard bestV >= 0.35 else { return nil }
+        }
+
+        guard count >= 4 else { return nil }
+
+        // Escolhe entre as 12 combinações a homografia global (ref -> imagem 0..1) com menor erro médio
+        var bestH: simd_double3x3? = nil
+        var bestMeanErr = Double.greatestFiniteMagnitude
+
+        for inds in courtConfigs {
+            guard let p0 = detected[inds[0]], let p1 = detected[inds[1]],
+                  let p2 = detected[inds[2]], let p3 = detected[inds[3]] else {
+                continue
+            }
+            let srcRef = inds.map { refKeypoints[$0] }
+            let dstImg = [p0, p1, p2, p3]
+            guard let H = solveHomography4(src: srcRef, dst: dstImg) else { continue }
+
+            var errs: [Double] = []
+            for i in 0..<12 where !inds.contains(i) {
+                if let obs = detected[i] {
+                    let proj = project(refKeypoints[i], with: H)
+                    errs.append(hypot(Double(obs.x - proj.x), Double(obs.y - proj.y)))
+                }
+            }
+            if !errs.isEmpty {
+                let meanErr = errs.reduce(0, +) / Double(errs.count)
+                if meanErr < bestMeanErr {
+                    bestMeanErr = meanErr
+                    bestH = H
+                }
+            } else if bestH == nil {
+                bestH = H
+            }
+        }
+
+        guard let H = bestH else { return nil }
+
+        // Projeta os 4 cantos oficiais da meia-quadra próxima de simples até a linha da rede (y = 1748 no CourtReference)
+        let nearHalfRef = [
+            CGPoint(x: 423, y: 2935),  // Fundo Esquerdo
+            CGPoint(x: 1242, y: 2935), // Fundo Direito
+            CGPoint(x: 1242, y: 1748), // Rede Direita
+            CGPoint(x: 423, y: 1748)   // Rede Esquerda
+        ]
+        let corners = nearHalfRef.map { p -> CGPoint in
+            let q = project(p, with: H)
             return CGPoint(
-                x: Double(bestI % width) / Double(width),
-                y: Double(bestI / width) / Double(height)
+                x: min(max(q.x, 0.01), 0.99),
+                y: min(max(q.y, 0.01), 0.99)
             )
         }
-
-        // Tenta meia-quadra próxima: 5 (Fundo Esq), 7 (Fundo Dir), 11 (Saque Dir), 10 (Saque Esq)
-        guard let pBaseL = detectKeypoint(5),
-              let pBaseR = detectKeypoint(7),
-              let pSrvR = detectKeypoint(11),
-              let pSrvL = detectKeypoint(10) else {
-            return nil
-        }
-
-        // Calcula os cantos exatos da rede (y = 11.885 m) extrapolando pela homografia dos 4 pontos de simples+saque
-        let W = HomographyEngine.courtWidthMeters
-        let S = HomographyEngine.serviceLineYMeters
-        let L = HomographyEngine.courtLengthMeters
-
-        guard let H_m2px = solveMetricToPixel(
-            metric: [CGPoint(x: 0, y: 0), CGPoint(x: W, y: 0), CGPoint(x: W, y: S), CGPoint(x: 0, y: S)],
-            pixel: [pBaseL, pBaseR, pSrvR, pSrvL]
-        ) else {
-            return nil
-        }
-
-        let netR = project(CGPoint(x: W, y: L), with: H_m2px)
-        let netL = project(CGPoint(x: 0, y: L), with: H_m2px)
-        return [pBaseL, pBaseR, netR, netL]
+        return (corners, count)
     }
 
     private func project(_ pt: CGPoint, with H: simd_double3x3) -> CGPoint {
@@ -93,11 +135,11 @@ final class CourtDetectorCoreML {
         return CGPoint(x: r.x / r.z, y: r.y / r.z)
     }
 
-    private func solveMetricToPixel(metric: [CGPoint], pixel: [CGPoint]) -> simd_double3x3? {
+    private func solveHomography4(src: [CGPoint], dst: [CGPoint]) -> simd_double3x3? {
         var A = Array(repeating: Array(repeating: 0.0, count: 9), count: 8)
         for i in 0..<4 {
-            let u = Double(metric[i].x), v = Double(metric[i].y)
-            let x = Double(pixel[i].x), y = Double(pixel[i].y)
+            let u = Double(src[i].x), v = Double(src[i].y)
+            let x = Double(dst[i].x), y = Double(dst[i].y)
             A[2 * i]     = [u, v, 1, 0, 0, 0, -u * x, -v * x, x]
             A[2 * i + 1] = [0, 0, 0, u, v, 1, -u * y, -v * y, y]
         }
@@ -121,11 +163,17 @@ final class CourtDetectorCoreML {
         )
     }
 
-    private func buildInputTensor(pixelBuffer: CVPixelBuffer) -> MLMultiArray? {
-        let ciImg = CIImage(cvPixelBuffer: pixelBuffer)
-        let scaled = ciImg.transformed(by: CGAffineTransform(
-            scaleX: CGFloat(width) / ciImg.extent.width,
-            y: CGFloat(height) / ciImg.extent.height
+    private func buildInputTensor(pixelBuffer: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> MLMultiArray? {
+        var ciImg = CIImage(cvPixelBuffer: pixelBuffer)
+        if orientation != .up {
+            ciImg = ciImg.oriented(orientation)
+        }
+        let ext = ciImg.extent
+        guard ext.width > 0 && ext.height > 0 else { return nil }
+        let translated = ciImg.transformed(by: CGAffineTransform(translationX: -ext.origin.x, y: -ext.origin.y))
+        let scaled = translated.transformed(by: CGAffineTransform(
+            scaleX: CGFloat(width) / ext.width,
+            y: CGFloat(height) / ext.height
         ))
         var rgba = [UInt8](repeating: 0, count: width * height * 4)
         ciContext.render(
@@ -140,13 +188,22 @@ final class CourtDetectorCoreML {
             return nil
         }
         let planeSize = width * height
-        let dst = tensor.dataPointer.bindMemory(to: Float.self, capacity: 3 * planeSize)
+        let strides = tensor.strides.map { $0.intValue }
+        let cStride = strides.count == 4 ? strides[1] : planeSize
+        let yStride = strides.count == 4 ? strides[2] : width
+        let dst = tensor.dataPointer.assumingMemoryBound(to: Float.self)
         let inv: Float = 1.0 / 255.0
-        for i in 0..<planeSize {
-            let b = i * 4
-            dst[i] = Float(rgba[b]) * inv
-            dst[planeSize + i] = Float(rgba[b + 1]) * inv
-            dst[2 * planeSize + i] = Float(rgba[b + 2]) * inv
+
+        for y in 0..<height {
+            let dstRow = y * yStride
+            let srcRow = y * width
+            for x in 0..<width {
+                let b = (srcRow + x) * 4
+                let off = dstRow + x
+                dst[off] = Float(rgba[b]) * inv
+                dst[cStride + off] = Float(rgba[b + 1]) * inv
+                dst[2 * cStride + off] = Float(rgba[b + 2]) * inv
+            }
         }
         return tensor
     }

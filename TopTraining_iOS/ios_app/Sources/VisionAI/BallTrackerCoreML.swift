@@ -2,9 +2,9 @@ import Foundation
 import CoreML
 import CoreVideo
 import CoreGraphics
+import ImageIO
 
-/// Wrapper CoreML para `WASB_BallTracker.mlpackage` (Apple Neural Engine FP16).
-/// Recebe o tensor de 3 frames consecutivos (1, 9, 288, 512) e retorna o centroide normalizado (0..1) da bola.
+/// Wrapper CoreML seguro (FP16/FP32) para `WASB_BallTracker.mlpackage` no Apple Neural Engine.
 final class BallTrackerCoreML {
     private var model: MLModel?
     private let ringBuffer = FrameRingBuffer(width: 512, height: 288)
@@ -13,80 +13,46 @@ final class BallTrackerCoreML {
     var isModelLoaded: Bool { model != nil }
 
     init() {
-        loadBundledModel()
-    }
-
-    private func loadBundledModel() {
-        let config = MLModelConfiguration()
-        config.computeUnits = .all // CPU + GPU + Apple Neural Engine
-
-        if let url = Bundle.main.url(forResource: "WASB_BallTracker", withExtension: "mlmodelc")
-            ?? Bundle.main.url(forResource: "WASB_BallTracker", withExtension: "mlpackage") {
-            if let compiled = try? MLModel.compileModel(at: url) {
-                self.model = try? MLModel(contentsOf: compiled, configuration: config)
-            } else {
-                self.model = try? MLModel(contentsOf: url, configuration: config)
-            }
-        }
+        self.model = CoreMLArrayReader.loadBundledModel(named: "WASB_BallTracker", computeUnits: .all)
     }
 
     func reset() {
         ringBuffer.reset()
     }
 
-    func detectBall(in pixelBuffer: CVPixelBuffer, frameIndex: Int, timestampSec: Double) -> BallObservation? {
+    func detectBall(
+        in pixelBuffer: CVPixelBuffer,
+        frameIndex: Int,
+        timestampSec: Double,
+        orientation: CGImagePropertyOrientation = .up
+    ) -> BallObservation? {
         guard let model = self.model,
-              let inputTensor = ringBuffer.pushAndBuildTensor(pixelBuffer: pixelBuffer),
+              let inputTensor = ringBuffer.pushAndBuildTensor(pixelBuffer: pixelBuffer, orientation: orientation),
               let provider = try? MLDictionaryFeatureProvider(dictionary: ["frames_3xRGB": MLFeatureValue(multiArray: inputTensor)]),
               let output = try? model.prediction(from: provider),
               let heatmap = output.featureValue(for: "ball_heatmap")?.multiArrayValue else {
             return nil
         }
 
-        // Busca o pico de confiança no mapa de calor (1, 1, 288, 512)
-        let h = ringBuffer.height
-        let w = ringBuffer.width
-        let ptr = heatmap.dataPointer.bindMemory(to: Float.self, capacity: h * w)
+        // Seleciona o último canal de saída caso o tensor tenha forma (1, C, H, W)
+        let numChannels = heatmap.shape.count == 4 ? heatmap.shape[1].intValue : 1
+        let targetChannel = max(0, numChannels - 1)
 
-        var maxVal: Float = 0
-        var maxIdx: Int = 0
-        let total = h * w
-        for i in 0..<total {
-            let v = ptr[i]
-            if v > maxVal {
-                maxVal = v
-                maxIdx = i
-            }
+        guard let peak = CoreMLArrayReader.extractSubpixelPeak(
+            from: heatmap,
+            channel: targetChannel,
+            height: ringBuffer.height,
+            width: ringBuffer.width,
+            threshold: confidenceThreshold
+        ) else {
+            return nil
         }
-
-        guard maxVal >= confidenceThreshold else { return nil }
-
-        let peakY = maxIdx / w
-        let peakX = maxIdx % w
-
-        // Refinamento subpixel por centro de massa em janela 5×5 ao redor do pico
-        var sumW: Double = 0, sumX: Double = 0, sumY: Double = 0
-        for dy in -2...2 {
-            let yy = peakY + dy
-            guard yy >= 0 && yy < h else { continue }
-            for dx in -2...2 {
-                let xx = peakX + dx
-                guard xx >= 0 && xx < w else { continue }
-                let val = Double(ptr[yy * w + xx])
-                sumW += val
-                sumX += val * Double(xx)
-                sumY += val * Double(yy)
-            }
-        }
-
-        let refinedX = (sumW > 0 ? sumX / sumW : Double(peakX)) / Double(w)
-        let refinedY = (sumW > 0 ? sumY / sumW : Double(peakY)) / Double(h)
 
         return BallObservation(
             frameIndex: frameIndex,
             timestampSec: timestampSec,
-            point: CGPoint(x: refinedX, y: refinedY),
-            confidence: maxVal
+            point: CGPoint(x: peak.x, y: peak.y),
+            confidence: peak.conf
         )
     }
 }

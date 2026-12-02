@@ -96,7 +96,8 @@ struct TopTrainingApp: App {
 
     private func navigate(to next: AppScreen) {
         if next == .training {
-            AppOrientationDelegate.orientationLock = .landscapeRight
+            // Permite Retrato OU Paisagem livremente na tela cheia de Treino/Vídeo
+            AppOrientationDelegate.orientationLock = .allButUpsideDown
         } else {
             AppOrientationDelegate.orientationLock = .portrait
         }
