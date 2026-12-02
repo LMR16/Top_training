@@ -161,3 +161,5 @@ config.json
 
 
 !yolov8_best_2.pt
+!model_tennis_court_det.pt
+

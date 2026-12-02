@@ -2394,6 +2394,157 @@
             "score_after": 0
           }
         ]
+      },
+      {
+        "date": "01/12/2026 18:25",
+        "level": "basico",
+        "target_zone": 1,
+        "source": "video:treino_3.mp4",
+        "score": 0,
+        "hits": 0,
+        "misses": 1,
+        "total_shots": 1,
+        "accuracy": 0.0,
+        "events": [
+          {
+            "shot_number": 1,
+            "frame": 81,
+            "time_sec": 2.7,
+            "pixel_u": 719.0,
+            "pixel_v": 732.2,
+            "x_m": 1.666,
+            "y_m": 3.654,
+            "zone_id": 0,
+            "zone_name": "Esquerda (Cruzada)",
+            "target_zone": 1,
+            "is_hit": false,
+            "score_after": 0
+          }
+        ]
+      },
+      {
+        "date": "01/12/2026 18:49",
+        "level": "basico",
+        "target_zone": 1,
+        "source": "video:Video Project 6.mp4",
+        "score": 30,
+        "hits": 4,
+        "misses": 2,
+        "total_shots": 6,
+        "accuracy": 66.7,
+        "events": [
+          {
+            "shot_number": 1,
+            "frame": 32,
+            "time_sec": 1.07,
+            "pixel_u": 1406.0,
+            "pixel_v": 660.5,
+            "x_m": 8.164,
+            "y_m": 3.502,
+            "zone_id": 1,
+            "zone_name": "Direita (Paralela)",
+            "target_zone": 1,
+            "is_hit": true,
+            "score_after": 10
+          },
+          {
+            "shot_number": 2,
+            "frame": 104,
+            "time_sec": 3.47,
+            "pixel_u": 772.1,
+            "pixel_v": 573.8,
+            "x_m": 2.221,
+            "y_m": 5.871,
+            "zone_id": 0,
+            "zone_name": "Esquerda (Cruzada)",
+            "target_zone": 1,
+            "is_hit": false,
+            "score_after": 5
+          },
+          {
+            "shot_number": 3,
+            "frame": 194,
+            "time_sec": 6.47,
+            "pixel_u": 963.8,
+            "pixel_v": 667.8,
+            "x_m": 4.13,
+            "y_m": 3.314,
+            "zone_id": 1,
+            "zone_name": "Direita (Paralela)",
+            "target_zone": 1,
+            "is_hit": true,
+            "score_after": 15
+          },
+          {
+            "shot_number": 4,
+            "frame": 243,
+            "time_sec": 8.1,
+            "pixel_u": 1061.4,
+            "pixel_v": 506.9,
+            "x_m": 5.158,
+            "y_m": 8.052,
+            "zone_id": 1,
+            "zone_name": "Direita (Paralela)",
+            "target_zone": 1,
+            "is_hit": true,
+            "score_after": 25
+          },
+          {
+            "shot_number": 5,
+            "frame": 417,
+            "time_sec": 13.9,
+            "pixel_u": 510.9,
+            "pixel_v": 648.8,
+            "x_m": 0.0,
+            "y_m": 3.784,
+            "zone_id": 0,
+            "zone_name": "Esquerda (Cruzada)",
+            "target_zone": 1,
+            "is_hit": false,
+            "score_after": 20
+          },
+          {
+            "shot_number": 6,
+            "frame": 528,
+            "time_sec": 17.6,
+            "pixel_u": 1113.0,
+            "pixel_v": 461.2,
+            "x_m": 5.795,
+            "y_m": 9.741,
+            "zone_id": 1,
+            "zone_name": "Direita (Paralela)",
+            "target_zone": 1,
+            "is_hit": true,
+            "score_after": 30
+          }
+        ]
+      },
+      {
+        "date": "01/12/2026 22:34",
+        "level": "avancado",
+        "target_zone": 2,
+        "source": "video:treino_3.mp4",
+        "score": 0,
+        "hits": 0,
+        "misses": 1,
+        "total_shots": 1,
+        "accuracy": 0.0,
+        "events": [
+          {
+            "shot_number": 1,
+            "frame": 81,
+            "time_sec": 2.7,
+            "pixel_u": 719.0,
+            "pixel_v": 732.2,
+            "x_m": 1.666,
+            "y_m": 3.654,
+            "zone_id": 0,
+            "zone_name": "Funda Esquerda",
+            "target_zone": 2,
+            "is_hit": false,
+            "score_after": 0
+          }
+        ]
       }
     ]
   },
