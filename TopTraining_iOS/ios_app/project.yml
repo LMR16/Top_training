@@ -29,6 +29,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: "Top Training"
         INFOPLIST_KEY_NSCameraUsageDescription: "O Top Training usa a câmera para detectar a quadra e rastrear a bola de tênis em tempo real."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Permite selecionar vídeos de treino gravados na sua Galeria para análise completa de quiques."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Permite salvar na sua Galeria os vídeos compactados apenas com os lances do treino."
         INFOPLIST_KEY_NSMotionUsageDescription: "Usa o giroscópio para detectar se o tripé balançou e recalibrar a quadra automaticamente."
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
         INFOPLIST_KEY_UILaunchScreen_Generation: true

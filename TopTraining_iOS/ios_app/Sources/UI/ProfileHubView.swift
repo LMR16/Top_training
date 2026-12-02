@@ -103,6 +103,7 @@ struct PlayerHubView: View {
     let playerName: String
     let onStartTraining: () -> Void
     let onOpenRanking: () -> Void
+    let onOpenSettings: () -> Void
     let onSwitchProfile: () -> Void
 
     private var profile: PlayerProfile? {
@@ -184,9 +185,25 @@ struct PlayerHubView: View {
                     }
                 }
 
-                Button("Trocar de perfil", action: onSwitchProfile)
-                    .font(.footnote)
-                    .foregroundColor(StealthTheme.textSecondary)
+                HStack {
+                    Button("Trocar de perfil", action: onSwitchProfile)
+                        .font(.footnote)
+                        .foregroundColor(StealthTheme.textSecondary)
+                    Spacer()
+                    Button(action: onOpenSettings) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "gearshape.fill")
+                            Text("Configurações")
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundColor(StealthTheme.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(StealthTheme.elevated)
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(StealthTheme.border, lineWidth: 1))
+                    }
+                }
             }
             .padding(22)
             .background(StealthTheme.surface)

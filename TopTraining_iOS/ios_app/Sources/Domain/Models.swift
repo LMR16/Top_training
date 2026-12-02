@@ -31,7 +31,7 @@ enum TrainingSourceMode: String, Codable, CaseIterable {
 
     var title: String {
         switch self {
-        case .liveCamera: return "Câmera Ao Vivo"
+        case .liveCamera: return "Gravar Treino"
         case .galleryVideo: return "Vídeo da Galeria"
         }
     }

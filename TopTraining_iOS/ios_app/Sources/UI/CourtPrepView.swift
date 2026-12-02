@@ -2,13 +2,16 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
-/// Tela 3 (Retrato) — Preparação Ultra-Limpa: Fonte (Câmera ou Galeria) + Nível + Toque na Quadra 2D.
+/// Tela 3 (Retrato) — Preparação Ultra-Limpa: Fonte (Gravar Treino 5/10/15 min ou Galeria) + Nível + Zona-Foco + Configurações (⚙).
 struct CourtPrepView: View {
     @Binding var level: DifficultyLevel
     @Binding var targetZone: Int
     @Binding var sourceMode: TrainingSourceMode
     @Binding var selectedVideoURL: URL?
+    @Binding var selectedDuration: TrainingDurationOption
+    @ObservedObject var settings: AppSettings
     let onBack: () -> Void
+    let onOpenSettings: () -> Void
     let onStart: () -> Void
 
     @State private var pickerItem: PhotosPickerItem? = nil
@@ -19,7 +22,7 @@ struct CourtPrepView: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             HStack {
                 Button("← Voltar", action: onBack)
                     .font(.subheadline.weight(.medium))
@@ -30,7 +33,12 @@ struct CourtPrepView: View {
                     .tracking(1.5)
                     .foregroundColor(StealthTheme.textSecondary)
                 Spacer()
-                Color.clear.frame(width: 60, height: 1)
+                Button(action: onOpenSettings) {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(StealthTheme.textSecondary)
+                        .frame(width: 56, alignment: .trailing)
+                }
             }
             .padding(.horizontal)
 
@@ -42,7 +50,48 @@ struct CourtPrepView: View {
                 }
                 .pickerStyle(.segmented)
 
-                if sourceMode == .galleryVideo {
+                if sourceMode == .liveCamera {
+                    // Seletor de duração do treino (5 / 10 / 15 min) + resumo da contagem configurada
+                    HStack(spacing: 6) {
+                        ForEach(TrainingDurationOption.allCases) { opt in
+                            let active = selectedDuration == opt
+                            Button {
+                                selectedDuration = opt
+                            } label: {
+                                Text(opt.label)
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 7)
+                                    .background(active ? StealthTheme.emerald.opacity(0.18) : StealthTheme.elevated)
+                                    .foregroundColor(active ? StealthTheme.emerald : StealthTheme.textSecondary)
+                                    .cornerRadius(8)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 8)
+                                            .stroke(active ? StealthTheme.emerald.opacity(0.55) : StealthTheme.border, lineWidth: 1)
+                                    )
+                            }
+                        }
+                    }
+
+                    Button(action: onOpenSettings) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "timer")
+                                .font(.caption2)
+                            Text("Espera inicial: \(settings.countdownDelay.shortLabel) • \(settings.recordingFPS.shortLabel)")
+                                .font(.caption2.weight(.medium))
+                            Spacer()
+                            Text("Alterar ⚙")
+                                .font(.caption2.bold())
+                                .foregroundColor(StealthTheme.emerald)
+                        }
+                        .foregroundColor(StealthTheme.textSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(StealthTheme.surface)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(StealthTheme.border, lineWidth: 1))
+                    }
+                } else {
                     PhotosPicker(selection: $pickerItem, matching: .videos) {
                         HStack {
                             Image(systemName: "film")
@@ -100,7 +149,7 @@ struct CourtPrepView: View {
                     targetZone = clickedId
                 }
                 .aspectRatio(0.72, contentMode: .fit)
-                .frame(maxHeight: 310)
+                .frame(maxHeight: 280)
                 Text("LINHA DE BASE").font(.caption2.bold()).foregroundColor(StealthTheme.textSecondary)
             }
             .padding(.horizontal)
@@ -114,9 +163,9 @@ struct CourtPrepView: View {
                 }
                 Spacer()
                 Button(action: onStart) {
-                    Text("Iniciar →")
+                    Text(sourceMode == .liveCamera ? "Calibrar e Gravar →" : "Iniciar →")
                         .font(.subheadline.bold())
-                        .padding(.horizontal, 22)
+                        .padding(.horizontal, 20)
                         .padding(.vertical, 11)
                         .background(StealthTheme.emerald)
                         .foregroundColor(.black)

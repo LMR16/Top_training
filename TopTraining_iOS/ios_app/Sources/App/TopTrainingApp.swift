@@ -15,14 +15,17 @@ struct TopTrainingApp: App {
     @StateObject private var store = LocalSessionStore()
     @StateObject private var gameEngine = GameEngine()
     @StateObject private var thermalManager = ThermalManager()
+    @StateObject private var settings = AppSettings()
 
     @State private var screen: AppScreen = .profile
     @State private var activePlayer: String = "Lukas"
     @State private var selectedLevel: DifficultyLevel = .basico
     @State private var targetZone: Int = 0
     @State private var sourceMode: TrainingSourceMode = .liveCamera
+    @State private var selectedDuration: TrainingDurationOption = .fiveMin
     @State private var selectedGalleryVideoURL: URL? = nil
     @State private var lastSession: TrainingSession? = nil
+    @State private var showSettingsSheet: Bool = false
 
     var body: some Scene {
         WindowGroup {
@@ -47,6 +50,7 @@ struct TopTrainingApp: App {
                         playerName: activePlayer,
                         onStartTraining: { navigate(to: .prep) },
                         onOpenRanking: { navigate(to: .summary) },
+                        onOpenSettings: { showSettingsSheet = true },
                         onSwitchProfile: { navigate(to: .profile) }
                     )
 
@@ -56,7 +60,10 @@ struct TopTrainingApp: App {
                         targetZone: $targetZone,
                         sourceMode: $sourceMode,
                         selectedVideoURL: $selectedGalleryVideoURL,
+                        selectedDuration: $selectedDuration,
+                        settings: settings,
                         onBack: { navigate(to: .hub) },
+                        onOpenSettings: { showSettingsSheet = true },
                         onStart: {
                             gameEngine.startSession(level: selectedLevel, targetZone: targetZone)
                             navigate(to: .training)
@@ -67,10 +74,12 @@ struct TopTrainingApp: App {
                     LiveTrainingView(
                         gameEngine: gameEngine,
                         thermalManager: thermalManager,
+                        settings: settings,
                         playerName: activePlayer,
                         level: selectedLevel,
                         targetZone: targetZone,
                         sourceMode: sourceMode,
+                        durationOption: selectedDuration,
                         galleryVideoURL: selectedGalleryVideoURL,
                         onFinish: { session in
                             store.recordSession(session)
@@ -91,12 +100,15 @@ struct TopTrainingApp: App {
                 }
             }
             .preferredColorScheme(.dark)
+            .sheet(isPresented: $showSettingsSheet) {
+                SettingsView(settings: settings)
+            }
         }
     }
 
     private func navigate(to next: AppScreen) {
         if next == .training {
-            // Permite Retrato OU Paisagem livremente na tela cheia de Treino/Vídeo
+            // Permite Retrato OU Paisagem livremente na tela cheia de Gravação/Revisão
             AppOrientationDelegate.orientationLock = .allButUpsideDown
         } else {
             AppOrientationDelegate.orientationLock = .portrait
