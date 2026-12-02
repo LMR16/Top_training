@@ -35,7 +35,7 @@ final class CameraEngine: NSObject, ObservableObject {
                 }
 
                 let output = AVCaptureVideoDataOutput()
-                output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelBufferPixelFormatType_32BGRA]
+                output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
                 output.alwaysDiscardsLateVideoFrames = true
                 output.setSampleBufferDelegate(self, queue: self.outputQueue)
 
@@ -133,7 +133,7 @@ final class CameraEngine: NSObject, ObservableObject {
             let natural = track.naturalSize.applying(track.preferredTransform)
             let displaySize = CGSize(width: abs(natural.width), height: abs(natural.height))
 
-            let settings: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelBufferPixelFormatType_32BGRA]
+            let settings: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
             let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
             reader.add(output)
             reader.startReading()
@@ -185,7 +185,7 @@ final class CameraEngine: NSObject, ObservableObject {
 
             let orient = CameraEngine.orientation(for: track.preferredTransform)
             let durationSec = max(0.1, CMTimeGetSeconds(asset.duration))
-            let settings: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelBufferPixelFormatType_32BGRA]
+            let settings: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
             let output = AVAssetReaderTrackOutput(track: track, outputSettings: settings)
             output.alwaysCopiesSampleData = false
             reader.add(output)
