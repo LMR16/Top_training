@@ -158,6 +158,12 @@ class TrainingState:
         self.stop_requested = False
         self.video_paused = False
         self.seek_frame = -1
+        self.filter_ball_only = True
+        self.active_segments = []
+        self.active_total_sec = 0.0
+        self.last_video_path = ""
+        self.last_model_type = "wasb"
+        self.last_detections = []
 
 
 training_state = TrainingState()
@@ -193,8 +199,12 @@ class AutoCalibrateRequest(BaseModel):
 
 
 class VideoControlRequest(BaseModel):
-    action: str       # "toggle_pause", "restart", "seek"
+    action: str       # "toggle_pause", "restart", "seek", "toggle_ball_only"
     frame: int = 0
+
+
+class ExportHighlightsRequest(BaseModel):
+    with_overlay: bool = True
 
 
 class ProfileRequest(BaseModel):
@@ -440,59 +450,178 @@ def _ensure_default_calibration(w: int, h: int, source_key: str = ""):
         storage.save_homography(cal)
 
 
-def _draw_tech_ball_trail(vis: np.ndarray, trail_pts: list, curr_pt, model_type: str):
+def _compute_active_segments(
+    raw_detections: list,
+    all_events: list,
+    total_frames: int,
+    fps: float,
+    padding_before_sec: float = 1.1,
+    padding_after_sec: float = 1.4,
+    merge_gap_sec: float = 2.4
+) -> tuple:
     """
-    Desenha rastro cônico curto (~9 frames) e semitransparente com estética tecnológica:
-      - WASB:   Verde Esmeralda translúcido (#10b981 / #34d399)
-      - YOLOv8: Azul Ciano translúcido (#38bdf8 / #7dd3fc)
+    Agrupa trechos onde a bola foi realmente detectada (clusters >= 3 detecções) + quiques confirmados,
+    adiciona margem suave antes/depois e mescla lacunas curtas — idêntico ao filtro 'Só com bola' do iOS.
+    """
+    if total_frames <= 0 or fps <= 0:
+        return [], 0.0
+
+    total_dur = total_frames / float(fps)
+    ball_times = [idx / float(fps) for idx, d in enumerate(raw_detections) if d and 1 in d]
+    anchors = []
+
+    c_start = None
+    c_end = 0.0
+    c_count = 0
+    for t in ball_times:
+        if c_start is not None:
+            if (t - c_end) <= 0.65:
+                c_end = t
+                c_count += 1
+            else:
+                if c_count >= 3:
+                    anchors.append((max(0.0, c_start - padding_before_sec), min(total_dur, c_end + padding_after_sec)))
+                c_start = t
+                c_end = t
+                c_count = 1
+        else:
+            c_start = t
+            c_end = t
+            c_count = 1
+    if c_start is not None and c_count >= 3:
+        anchors.append((max(0.0, c_start - padding_before_sec), min(total_dur, c_end + padding_after_sec)))
+
+    for ev in all_events:
+        bt = ev.get("frame", 0) / float(fps)
+        anchors.append((max(0.0, bt - 1.4), min(total_dur, bt + 1.6)))
+
+    if not anchors:
+        return [], 0.0
+
+    anchors.sort(key=lambda x: x[0])
+    merged = []
+    cur_s, cur_e = anchors[0]
+    for s, e in anchors[1:]:
+        if s <= cur_e + merge_gap_sec:
+            cur_e = max(cur_e, e)
+        else:
+            merged.append((cur_s, cur_e))
+            cur_s, cur_e = s, e
+    merged.append((cur_s, cur_e))
+
+    segments = []
+    total_active = 0.0
+    for s, e in merged:
+        sf = max(0, min(total_frames - 1, int(round(s * fps))))
+        ef = max(sf, min(total_frames - 1, int(round(e * fps))))
+        dur = max(0.0, e - s)
+        total_active += dur
+        segments.append({
+            "start_frame": sf,
+            "end_frame": ef,
+            "start_sec": round(s, 2),
+            "end_sec": round(e, 2)
+        })
+    return segments, round(total_active, 2)
+
+
+def _draw_hawkeye_ball_trail(vis: np.ndarray, trail_pts: list, curr_pt, model_type: str):
+    """
+    Visual Hawk-Eye Minimal Pro:
+      - Rastro ultrafino (1 -> 2.5 px, 7 frames) com degradê translúcido suave.
+      - Micro-anel discreto na bola (raio 4 px) + micro-núcleo branco (sem círculo gigante).
+      - WASB:   Amarelo-Lima Tênis (#D9F99D -> BGR 157, 249, 217)
+      - YOLOv8: Ciano Broadcast   (#38BDF8 -> BGR 248, 189, 56)
     """
     is_wasb = (model_type == "wasb")
-    # Cores em BGR (OpenCV)
-    glow_bgr = (129, 185, 16) if is_wasb else (248, 189, 56)     # Verde Esmeralda vs Azul Ciano
-    core_bgr = (153, 211, 52) if is_wasb else (252, 224, 140)    # Núcleo luminoso
+    accent_bgr = (157, 249, 217) if is_wasb else (248, 189, 56)
 
     n_pts = len(trail_pts)
     if n_pts >= 2:
         h, w = vis.shape[:2]
         xs = [p[0] for p in trail_pts]
         ys = [p[1] for p in trail_pts]
-        pad = 14
+        pad = 8
         rx1, ry1 = max(0, min(xs) - pad), max(0, min(ys) - pad)
         rx2, ry2 = min(w, max(xs) + pad), min(h, max(ys) + pad)
 
         if rx2 > rx1 and ry2 > ry1:
             roi = vis[ry1:ry2, rx1:rx2]
-            # Camada 1: halo translúcido progressivo
             for k in range(1, n_pts):
-                t = k / float(n_pts - 1)  # 0 (cauda) -> 1 (ponta)
+                t = k / float(n_pts - 1)
                 p1 = (trail_pts[k - 1][0] - rx1, trail_pts[k - 1][1] - ry1)
                 p2 = (trail_pts[k][0] - rx1, trail_pts[k][1] - ry1)
-
-                # Evita ligar saltos longos (corte ou lacuna)
                 if np.hypot(p2[0] - p1[0], p2[1] - p1[1]) > 140:
                     continue
 
                 seg_layer = roi.copy()
-                outer_thick = max(2, int(2 + t * 5))
-                inner_thick = max(1, int(1 + t * 2))
-                cv2.line(seg_layer, p1, p2, glow_bgr, outer_thick, cv2.LINE_AA)
-                cv2.line(seg_layer, p1, p2, core_bgr, inner_thick, cv2.LINE_AA)
-                alpha = 0.14 + 0.44 * (t ** 1.35)
+                thick = 1 if t < 0.55 else 2
+                cv2.line(seg_layer, p1, p2, accent_bgr, thick, cv2.LINE_AA)
+                alpha = 0.12 + 0.62 * (t ** 1.3)
                 cv2.addWeighted(seg_layer, alpha, roi, 1.0 - alpha, 0, dst=roi)
 
     if curr_pt is not None:
         cx, cy = curr_pt
-        h, w = vis.shape[:2]
-        pad = 16
-        rx1, ry1 = max(0, cx - pad), max(0, cy - pad)
-        rx2, ry2 = min(w, cx + pad), min(h, cy + pad)
+        cv2.circle(vis, (cx, cy), 4, accent_bgr, 1, cv2.LINE_AA)
+        cv2.circle(vis, (cx, cy), 1, (255, 255, 255), -1, cv2.LINE_AA)
+
+
+def _draw_hawkeye_bounces(vis: np.ndarray, all_events: list, curr_idx: int, fps: float, sx: float, sy: float):
+    """
+    Desenha quiques no padrão Hawk-Eye Minimal Pro:
+      - Elipse achatada em perspectiva simulando a marca da bola no piso (Verde Esmeralda / Coral).
+      - Pulso elíptico fino nos primeiros 0.45s do impacto.
+      - Desvanece suavemente após ~2.2s para manter a quadra limpa (todos ficam salvos no Mapa 2D).
+    """
+    h, w = vis.shape[:2]
+    safe_fps = max(fps, 15.0)
+    for e in all_events:
+        age_sec = (curr_idx - e["frame"]) / safe_fps
+        if age_sec < -0.05 or age_sec > 2.2:
+            continue
+
+        fade = 1.0 if age_sec < 1.3 else max(0.0, 1.0 - (age_sec - 1.3) / 0.9)
+        if fade <= 0.02:
+            continue
+
+        u = int(e["pixel_u"] * sx)
+        v = int(e["pixel_v"] * sy)
+        is_hit = e["is_hit"]
+        col = (129, 185, 16) if is_hit else (113, 113, 248)  # Esmeralda / Coral em BGR
+
+        pad = 32
+        rx1, ry1 = max(0, u - pad), max(0, v - pad)
+        rx2, ry2 = min(w, u + pad), min(h, v + pad)
         if rx2 > rx1 and ry2 > ry1:
             roi = vis[ry1:ry2, rx1:rx2]
-            halo = roi.copy()
-            cv2.circle(halo, (cx - rx1, cy - ry1), 10, glow_bgr, -1, cv2.LINE_AA)
-            cv2.addWeighted(halo, 0.32, roi, 0.68, 0, dst=roi)
-        cv2.circle(vis, (cx, cy), 5, core_bgr, -1, cv2.LINE_AA)
-        cv2.circle(vis, (cx, cy), 6, (255, 255, 255), 1, cv2.LINE_AA)
+            overlay = roi.copy()
+            lu, lv = u - rx1, v - ry1
+
+            # Pulso elíptico concêntrico sutil nos primeiros 0.45s
+            if 0.0 <= age_sec <= 0.45:
+                p = age_sec / 0.45
+                prx = int(9 + p * 14)
+                pry = int(4 + p * 6)
+                cv2.ellipse(overlay, (lu, lv), (prx, pry), 0, 0, 360, col, 1, cv2.LINE_AA)
+                cv2.addWeighted(overlay, (1.0 - p) * 0.70, roi, 1.0 - (1.0 - p) * 0.70, 0, dst=roi)
+                overlay = roi.copy()
+
+            # Elipse achatada da marca no piso
+            cv2.ellipse(overlay, (lu, lv), (9, 4), 0, 0, 360, col, -1, cv2.LINE_AA)
+            cv2.addWeighted(overlay, 0.34 * fade, roi, 1.0 - 0.34 * fade, 0, dst=roi)
+
+            ring_layer = roi.copy()
+            cv2.ellipse(ring_layer, (lu, lv), (9, 4), 0, 0, 360, col, 1, cv2.LINE_AA)
+            cv2.circle(ring_layer, (lu, lv), 2, (255, 255, 255), -1, cv2.LINE_AA)
+            cv2.addWeighted(ring_layer, 0.92 * fade, roi, 1.0 - 0.92 * fade, 0, dst=roi)
+
+        # Micro-tag limpa '#N' acima da elipse
+        if fade > 0.25:
+            tag = f"#{e['shot_number']}"
+            cv2.putText(
+                vis, tag, (u - 9, max(14, v - 9)),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.42, (250, 250, 252), 1, cv2.LINE_AA
+            )
 
 
 def _run_video_session(req: StartTrainingRequest):
@@ -639,6 +768,9 @@ def _run_video_session(req: StartTrainingRequest):
             training_state.status_msg = "Análise cancelada."
         return
 
+    # Guarda detecções brutas para calcular segmentos ativos ("Só onde existe a bola")
+    raw_detections_copy = list(detections)
+
     # Interpola posições e detecta quiques sem carregar o modelo YOLO caso já estivesse em cache
     bt_helper = BallTracker.__new__(BallTracker)
     detections = bt_helper.interpolate_ball_positions(detections, max_gap=12)
@@ -648,6 +780,9 @@ def _run_video_session(req: StartTrainingRequest):
         raw_bounces, fps, req.level, req.target_zone, is_video_mode=True
     )
     all_events = eval_result["events"]
+    active_segments, active_total_sec = _compute_active_segments(
+        raw_detections_copy, all_events, total_frames, fps
+    )
 
     # Registra a sessão completa no histórico do jogador
     storage.record_session(req.player, {
@@ -673,9 +808,15 @@ def _run_video_session(req: StartTrainingRequest):
         training_state.zone_stats = eval_result["zone_stats"]
         training_state.most_hits_summary = eval_result["most_hits_summary"]
         training_state.most_misses_summary = eval_result["most_misses_summary"]
-        training_state.status_msg = "Vídeo Analisado! Reproduzindo visualização de quiques..."
+        training_state.active_segments = active_segments
+        training_state.active_total_sec = active_total_sec
+        training_state.filter_ball_only = bool(active_segments)
+        training_state.last_video_path = vid_path
+        training_state.last_model_type = model_type
+        training_state.last_detections = detections
+        training_state.status_msg = "Vídeo Analisado! Reproduzindo visualização Hawk-Eye..."
 
-    # Inicia a reprodução contínua do vídeo em alta definição (960x540) mostrando os quiques
+    # Inicia a reprodução contínua do vídeo em alta definição (960x540)
     out_w, out_h = 960, 540
     sx, sy = out_w / float(w), out_h / float(h)
     poly_scaled = np.array(
@@ -683,9 +824,11 @@ def _run_video_session(req: StartTrainingRequest):
         dtype=np.int32
     ).reshape((-1, 1, 2))
 
-    # Se o primeiro quique acontece muito à frente (ex: frame 718 em quadra_3), inicia 45 frames antes dele
+    # Inicia no primeiro trecho com bola (ou 45 frames antes do 1º quique)
     start_idx = 0
-    if all_events and all_events[0]["frame"] > 60:
+    if active_segments:
+        start_idx = active_segments[0]["start_frame"]
+    elif all_events and all_events[0]["frame"] > 60:
         start_idx = max(0, all_events[0]["frame"] - 45)
 
     cap.set(cv2.CAP_PROP_POS_FRAMES, start_idx)
@@ -696,6 +839,7 @@ def _run_video_session(req: StartTrainingRequest):
         with training_state.lock:
             seek_target = training_state.seek_frame
             paused = training_state.video_paused
+            ball_only = training_state.filter_ball_only
             if seek_target >= 0:
                 training_state.seek_frame = -1
 
@@ -707,23 +851,31 @@ def _run_video_session(req: StartTrainingRequest):
             time.sleep(0.04)
             continue
 
+        # Filtro "Só onde existe a bola": pula tempos mortos automaticamente durante reprodução
+        if ball_only and active_segments and seek_target < 0:
+            inside_seg = any(seg["start_frame"] <= curr_idx <= seg["end_frame"] for seg in active_segments)
+            if not inside_seg:
+                next_seg = next((seg for seg in active_segments if seg["start_frame"] > curr_idx), None)
+                curr_idx = next_seg["start_frame"] if next_seg else active_segments[0]["start_frame"]
+                cap.set(cv2.CAP_PROP_POS_FRAMES, curr_idx)
+
         t0 = time.time()
         ret, frame = cap.read()
         if not ret or frame is None or curr_idx >= total_frames:
-            curr_idx = start_idx
+            curr_idx = active_segments[0]["start_frame"] if (ball_only and active_segments) else 0
             cap.set(cv2.CAP_PROP_POS_FRAMES, curr_idx)
             continue
 
         vis = cv2.resize(frame, (out_w, out_h))
 
-        # Desenha polígono discreto da quadra calibrada (verde esmeralda translúcido)
+        # Polígono discreto da quadra calibrada (branco translúcido minimalista)
         poly_overlay = vis.copy()
-        cv2.polylines(poly_overlay, [poly_scaled], isClosed=True, color=(129, 185, 16), thickness=2, lineType=cv2.LINE_AA)
-        cv2.addWeighted(poly_overlay, 0.72, vis, 0.28, 0, dst=vis)
+        cv2.polylines(poly_overlay, [poly_scaled], isClosed=True, color=(235, 240, 245), thickness=1, lineType=cv2.LINE_AA)
+        cv2.addWeighted(poly_overlay, 0.28, vis, 0.72, 0, dst=vis)
 
-        # Rastro cônico curto (~9 frames) e semitransparente (Verde WASB / Azul YOLOv8)
+        # Rastro ultrafino Hawk-Eye Minimal Pro (7 frames)
         trail_pts = []
-        for t_idx in range(max(0, curr_idx - 8), curr_idx + 1):
+        for t_idx in range(max(0, curr_idx - 6), curr_idx + 1):
             if t_idx < len(detections) and 1 in detections[t_idx]:
                 bx1, by1, bx2, by2 = detections[t_idx][1]
                 tcx = int(((bx1 + bx2) / 2.0) * sx)
@@ -735,42 +887,20 @@ def _run_video_session(req: StartTrainingRequest):
             x1, y1, x2, y2 = detections[curr_idx][1]
             curr_pt = (int(((x1 + x2) / 2.0) * sx), int(((y1 + y2) / 2.0) * sy))
 
-        _draw_tech_ball_trail(vis, trail_pts, curr_pt, model_type)
+        _draw_hawkeye_ball_trail(vis, trail_pts, curr_pt, model_type)
 
-        # Selo discreto no canto superior indicando qual modelo está rastreando
-        badge_color = (129, 185, 16) if model_type == "wasb" else (248, 189, 56)
-        badge_bg = vis[12:38, 14:128].copy()
-        cv2.rectangle(badge_bg, (0, 0), (114, 26), (15, 15, 18), -1)
-        cv2.addWeighted(badge_bg, 0.72, vis[12:38, 14:128], 0.28, 0, dst=vis[12:38, 14:128])
-        cv2.circle(vis, (27, 25), 4, badge_color, -1, cv2.LINE_AA)
-        cv2.putText(vis, model_label, (38, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (245, 245, 248), 1, cv2.LINE_AA)
+        # Selo discreto no canto superior indicando modelo + modo Hawk-Eye
+        badge_color = (157, 249, 217) if model_type == "wasb" else (248, 189, 56)
+        badge_bg = vis[12:36, 14:134].copy()
+        cv2.rectangle(badge_bg, (0, 0), (120, 24), (15, 15, 18), -1)
+        cv2.addWeighted(badge_bg, 0.70, vis[12:36, 14:134], 0.30, 0, dst=vis[12:36, 14:134])
+        cv2.circle(vis, (26, 24), 3, badge_color, -1, cv2.LINE_AA)
+        cv2.putText(vis, f"{model_label} PRO", (36, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (245, 245, 248), 1, cv2.LINE_AA)
 
-        # Desenha todos os quiques no vídeo
-        for e in all_events:
-            u = int(e["pixel_u"] * sx)
-            v = int(e["pixel_v"] * sy)
-            is_hit = e["is_hit"]
-            color = (118, 230, 0) if is_hit else (60, 60, 255)
-            diff_f = curr_idx - e["frame"]
+        # Quiques no estilo Hawk-Eye Minimal Pro (elipse no piso com desvanecimento após ~2.2s)
+        _draw_hawkeye_bounces(vis, all_events, curr_idx, fps, sx, sy)
 
-            if diff_f >= -5:
-                cv2.circle(vis, (u, v), 11, color, 2, cv2.LINE_AA)
-                cv2.circle(vis, (u, v), 4, color, -1, cv2.LINE_AA)
-                label = f"#{e['shot_number']} {'ACERTO' if is_hit else 'ERRO'}"
-                cv2.putText(
-                    vis, label, (u + 12, v + 4),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.52, (255, 255, 255), 2, cv2.LINE_AA
-                )
-                cv2.putText(
-                    vis, label, (u + 12, v + 4),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.52, color, 1, cv2.LINE_AA
-                )
-
-            if 0 <= diff_f <= 20:
-                ripple_r = 14 + diff_f * 2
-                cv2.circle(vis, (u, v), ripple_r, color, 2, cv2.LINE_AA)
-
-        ok, buf = cv2.imencode(".jpg", vis, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
+        ok, buf = cv2.imencode(".jpg", vis, [int(cv2.IMWRITE_JPEG_QUALITY), 84])
         with training_state.lock:
             training_state.current_frame_idx = curr_idx + 1
             if ok:
@@ -948,28 +1078,18 @@ def _run_camera_session(req: StartTrainingRequest):
         ).reshape((-1, 1, 2))
         cv2.polylines(vis, [poly_pts], isClosed=True, color=(255, 190, 40), thickness=2, lineType=cv2.LINE_AA)
 
-        # Desenha a posição mais recente da bola calculada pela thread YOLO
+        # Desenha a posição mais recente da bola no padrão Hawk-Eye Minimal Pro
         if active_bbox is not None:
             x1, y1, x2, y2 = active_bbox
             cx, cy = int(((x1 + x2) / 2.0) * sx), int(((y1 + y2) / 2.0) * sy)
-            cv2.circle(vis, (cx, cy), 8, (0, 255, 100), -1, cv2.LINE_AA)
-            cv2.rectangle(
-                vis,
-                (int(x1 * sx), int(y1 * sy)),
-                (int(x2 * sx), int(y2 * sy)),
-                (0, 255, 255), 2
-            )
+            cv2.circle(vis, (cx, cy), 4, (157, 249, 217), 1, cv2.LINE_AA)
+            cv2.circle(vis, (cx, cy), 1, (255, 255, 255), -1, cv2.LINE_AA)
 
-        # Desenha quiques já confirmados na sessão ao vivo
+        # Desenha quiques recentes no padrão Hawk-Eye Minimal Pro (desvanece após ~2.2s)
         with training_state.lock:
             live_events = list(training_state.events)
 
-        for e in live_events:
-            u = int(e["pixel_u"] * sx)
-            v = int(e["pixel_v"] * sy)
-            color = (118, 230, 0) if e["is_hit"] else (60, 60, 255)
-            cv2.circle(vis, (u, v), 10, color, 2, cv2.LINE_AA)
-            cv2.circle(vis, (u, v), 4, color, -1, cv2.LINE_AA)
+        _draw_hawkeye_bounces(vis, live_events, idx, fps, sx, sy)
 
         ok, buf = cv2.imencode(".jpg", vis, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
         with training_state.lock:
@@ -1026,11 +1146,92 @@ def api_video_control(req: VideoControlRequest):
         if req.action == "toggle_pause":
             training_state.video_paused = not training_state.video_paused
         elif req.action == "restart":
-            training_state.seek_frame = 0
+            if training_state.filter_ball_only and training_state.active_segments:
+                training_state.seek_frame = training_state.active_segments[0]["start_frame"]
+            else:
+                training_state.seek_frame = 0
             training_state.video_paused = False
         elif req.action == "seek":
             training_state.seek_frame = max(0, req.frame)
-        return {"paused": training_state.video_paused}
+        elif req.action == "toggle_ball_only":
+            training_state.filter_ball_only = not training_state.filter_ball_only
+        return {
+            "paused": training_state.video_paused,
+            "filter_ball_only": training_state.filter_ball_only
+        }
+
+
+@app.post("/api/training/export_highlights")
+def api_export_highlights(req: ExportHighlightsRequest):
+    """Exporta um arquivo .mp4 contendo exclusivamente os segmentos onde existe bola (sem tempos mortos)."""
+    with training_state.lock:
+        vid_path = training_state.last_video_path
+        segments = list(training_state.active_segments)
+        detections = list(training_state.last_detections)
+        all_events = list(training_state.events)
+        model_type = training_state.last_model_type or "wasb"
+        fps = training_state.fps or 30.0
+
+    if not vid_path or not os.path.exists(vid_path):
+        raise HTTPException(status_code=404, detail="Nenhum vídeo analisado disponível para exportar.")
+    if not segments:
+        raise HTTPException(status_code=400, detail="Nenhum trecho com bola detectado neste vídeo.")
+
+    cap = cv2.VideoCapture(vid_path)
+    if not cap.isOpened():
+        raise HTTPException(status_code=500, detail="Não foi possível abrir o vídeo original.")
+
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1280
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 720
+    out_fps = cap.get(cv2.CAP_PROP_FPS) or fps or 30.0
+
+    export_dir = os.path.join(APP_PC_DIR, "data", "exports")
+    os.makedirs(export_dir, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(vid_path))[0]
+    out_name = f"TopTraining_Lances_{stem}.mp4"
+    out_path = os.path.join(export_dir, out_name)
+
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(out_path, fourcc, out_fps, (w, h))
+
+    poly_pts = None
+    if req.with_overlay and homography.is_calibrated():
+        poly_pts = np.array(
+            [[int(p[0]), int(p[1])] for p in homography.pixel_points],
+            dtype=np.int32
+        ).reshape((-1, 1, 2))
+
+    frames_written = 0
+    for seg in segments:
+        sf, ef = seg["start_frame"], seg["end_frame"]
+        cap.set(cv2.CAP_PROP_POS_FRAMES, sf)
+        for f_idx in range(sf, ef + 1):
+            ret, frame = cap.read()
+            if not ret or frame is None:
+                break
+            if req.with_overlay:
+                if poly_pts is not None:
+                    ov = frame.copy()
+                    cv2.polylines(ov, [poly_pts], isClosed=True, color=(235, 240, 245), thickness=1, lineType=cv2.LINE_AA)
+                    cv2.addWeighted(ov, 0.28, frame, 0.72, 0, dst=frame)
+                trail_pts = []
+                for t_idx in range(max(0, f_idx - 6), f_idx + 1):
+                    if t_idx < len(detections) and 1 in detections[t_idx]:
+                        bx1, by1, bx2, by2 = detections[t_idx][1]
+                        trail_pts.append((int((bx1 + bx2) / 2.0), int((by1 + by2) / 2.0)))
+                curr_pt = trail_pts[-1] if (f_idx < len(detections) and 1 in detections[f_idx]) else None
+                _draw_hawkeye_ball_trail(frame, trail_pts, curr_pt, model_type)
+                _draw_hawkeye_bounces(frame, all_events, f_idx, out_fps, 1.0, 1.0)
+            writer.write(frame)
+            frames_written += 1
+
+    cap.release()
+    writer.release()
+
+    if frames_written == 0 or not os.path.exists(out_path):
+        raise HTTPException(status_code=500, detail="Falha ao gerar arquivo de lances.")
+
+    return FileResponse(out_path, media_type="video/mp4", filename=out_name)
 
 
 @app.post("/api/training/stop")
@@ -1043,6 +1244,8 @@ def api_training_stop():
 @app.get("/api/training/status")
 def api_training_status():
     with training_state.lock:
+        fps = training_state.fps or 30.0
+        duration_sec = round(training_state.total_frames / max(fps, 1.0), 2) if training_state.total_frames > 0 else 0.0
         return {
             "active": training_state.active,
             "analyzing": training_state.analyzing,
@@ -1056,6 +1259,11 @@ def api_training_status():
             "source_type": training_state.source_type,
             "current_frame": training_state.current_frame_idx,
             "total_frames": training_state.total_frames,
+            "fps": fps,
+            "duration_sec": duration_sec,
+            "filter_ball_only": training_state.filter_ball_only,
+            "active_segments": training_state.active_segments,
+            "active_total_sec": training_state.active_total_sec,
             "score": training_state.score,
             "hits": training_state.hits,
             "misses": training_state.misses,

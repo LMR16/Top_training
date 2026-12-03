@@ -14,16 +14,16 @@ Documento vivo concentrando as ideias consolidadas de produto e engenharia para 
 
 ---
 
-## 2. Próxima Etapa — App PC (`app_pc/`)
+## 2. Concluído no App PC (`app_pc/`)
 
-- [ ] **Visual Hawk-Eye Minimal Pro no PC (`app_pc/app_main.py` & `app_pc/static/app.js`):**
-  - Substituir círculo/rastro atual pelo micro-anel fino (`~3 px`), rastro ultrafino (7 frames) e elipse achatada de impacto no piso com desvanecimento após ~2s (mantendo todos os quiques no Mapa 2D).
-- [ ] **Filtro "Só onde existe a bola" no Player PC + Exportação de Clipes:**
-  - Calcular automaticamente os intervalos ativos (`active_segments`) a partir das detecções do WASB/YOLO.
-  - Botão toggle **"Só com bola"** no player web (pulando tempos mortos automaticamente).
-  - Endpoint `POST /api/export_highlights` para gerar e baixar um `.mp4` enxuto contendo apenas os lances reais do treino.
-- [ ] **Calibração com Zoom/Lupa no Canvas PC:**
-  - Lupa de precisão ao arrastar os 4 cantos no canvas web + botão rápido `Recalibrar IA`.
+- [x] **Visual Hawk-Eye Minimal Pro no PC (`app_pc/app_main.py`):**
+  - Substituído círculo/rastro antigo pelo micro-anel fino (`4 px`, amarelo-lima WASB / ciano YOLOv8), rastro ultrafino (7 frames) e elipse achatada de impacto no piso com desvanecimento suave após ~2.2s (mantendo todos os quiques no Mapa 2D).
+- [x] **Filtro "Só onde existe a bola" no Player PC + Exportação de Clipes (`app_pc/app_main.py` & `app_pc/static/`):**
+  - Cálculo automático dos intervalos ativos (`_compute_active_segments`) a partir das detecções brutas + quiques.
+  - Botão toggle **"Só bola"** no player web com marcadores visuais na seekbar (pulando tempos mortos automaticamente).
+  - Endpoint `POST /api/training/export_highlights` + botão **"Exportar Lances"** para baixar um `.mp4` enxuto contendo apenas os trechos onde a bola aparece.
+- [x] **Calibração com Lupa 3× + `Recalibrar IA` no Canvas PC (`app_pc/static/app.js`):**
+  - Lupa circular 3× com mira `+` e alças vazadas de precisão ao arrastar qualquer um dos 4 cantos + botão rápido `Recalibrar IA` no topo do canvas.
 
 ---
 

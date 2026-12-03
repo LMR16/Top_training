@@ -38,6 +38,7 @@ app_pc/videos/*.MOV
 app_pc/videos/*.avi
 app_pc/videos/*.mkv
 app_pc/data/*.json
+app_pc/data/exports/
 
 # Pesos pesados (bloqueia por padrão e libera apenas os 3 modelos oficiais em models/)
 *.pt

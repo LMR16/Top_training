@@ -621,7 +621,10 @@ function setupCalibrationCanvasEvents() {
   });
 
   window.addEventListener("mouseup", () => {
-    state.draggingIdx = -1;
+    if (state.draggingIdx >= 0) {
+      state.draggingIdx = -1;
+      drawCalibrationCanvas();
+    }
   });
 }
 
@@ -645,31 +648,107 @@ function drawCalibrationCanvas() {
     }
     if (pts.length === 4) {
       ctx.closePath();
-      ctx.fillStyle = "rgba(16, 185, 129, 0.18)";
+      ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
       ctx.fill();
     }
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.strokeStyle = "#10b981";
     ctx.stroke();
     ctx.restore();
   }
 
+  // Alças vazadas de precisão (permite enxergar a interseção exata das linhas brancas)
   const colors = ["#10b981", "#f59e0b", "#38bdf8", "#f43f5e"];
   pts.forEach((p, idx) => {
+    const isDragging = idx === state.draggingIdx;
+    ctx.save();
     ctx.beginPath();
-    ctx.arc(p[0], p[1], 11, 0, Math.PI * 2);
-    ctx.fillStyle = colors[idx];
+    ctx.arc(p[0], p[1], isDragging ? 13 : 10, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(9, 9, 11, 0.35)";
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "#09090b";
+    ctx.lineWidth = isDragging ? 2.5 : 2;
+    ctx.strokeStyle = colors[idx];
     ctx.stroke();
 
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = colors[idx];
+    ctx.fill();
+
+    // Etiqueta discreta do número fora do vértice
+    ctx.fillStyle = colors[idx];
+    ctx.font = "bold 11px Inter, sans-serif";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(String(idx + 1), p[0] + 12, p[1] - 6);
+    ctx.restore();
+  });
+
+  // Lupa Flutuante 3× com Mira '+' durante arrasto de qualquer canto
+  if (state.draggingIdx >= 0 && state.calibImg && pts[state.draggingIdx]) {
+    const [px, py] = pts[state.draggingIdx];
+    const radius = 64;
+    const zoom = 3.2;
+    const imgW = state.calibImg.naturalWidth || canvas.width;
+    const imgH = state.calibImg.naturalHeight || canvas.height;
+    const scaleX = imgW / canvas.width;
+    const scaleY = imgH / canvas.height;
+
+    const srcSideX = (radius * 2 / zoom) * scaleX;
+    const srcSideY = (radius * 2 / zoom) * scaleY;
+    const sx = px * scaleX - srcSideX / 2;
+    const sy = py * scaleY - srcSideY / 2;
+
+    // Posiciona a lupa acima do cursor (ou abaixo se perto do topo)
+    let lx = Math.max(radius + 12, Math.min(canvas.width - radius - 12, px));
+    let ly = py > radius + 100 ? py - radius - 34 : py + radius + 34;
+    ly = Math.max(radius + 12, Math.min(canvas.height - radius - 12, ly));
+
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.72)";
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(lx, ly, radius, 0, Math.PI * 2);
     ctx.fillStyle = "#09090b";
-    ctx.font = "bold 13px Inter, sans-serif";
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.clip();
+    ctx.drawImage(
+      state.calibImg,
+      sx, sy, srcSideX, srcSideY,
+      lx - radius, ly - radius, radius * 2, radius * 2
+    );
+
+    // Mira '+' fina no centro exato da lupa
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(lx - 18, ly);
+    ctx.lineTo(lx + 18, ly);
+    ctx.moveTo(lx, ly - 18);
+    ctx.lineTo(lx, ly + 18);
+    ctx.stroke();
+
+    // Micro-rótulo do canto dentro da lupa
+    ctx.fillStyle = "rgba(9, 9, 11, 0.78)";
+    ctx.fillRect(lx - 34, ly + radius - 22, 68, 18);
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "bold 10px Inter, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(String(idx + 1), p[0], p[1]);
-  });
+    ctx.fillText(`Canto ${state.draggingIdx + 1}`, lx, ly + radius - 13);
+    ctx.restore();
+
+    // Borda externa da lupa
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lx, ly, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 async function saveCalibration() {
@@ -938,6 +1017,12 @@ async function startTrainingSession() {
   document.getElementById("corner-most-misses").textContent = "--";
   document.getElementById("btn-reopen-popup").style.display = "none";
   document.getElementById("btn-pause-video").textContent = "Pausar";
+  const btnBallOnly = document.getElementById("btn-ball-only-filter");
+  const btnExport = document.getElementById("btn-export-highlights");
+  const segLayer = document.getElementById("seek-segments-layer");
+  if (btnBallOnly) btnBallOnly.style.display = "none";
+  if (btnExport) btnExport.style.display = "none";
+  if (segLayer) segLayer.innerHTML = "";
 
   const isVideo = state.sourceType === "video";
   document.getElementById("video-playback-controls").style.display = isVideo ? "flex" : "none";
@@ -1017,6 +1102,8 @@ async function pollTrainingStatus() {
       populateSummaryScreen(st);
 
       document.getElementById("btn-reopen-popup").style.display = "block";
+      updateBallOnlyFilterUI(st);
+      renderSeekSegments(st.active_segments || [], st.total_frames || 0);
       populateAndOpenAnalyzedPopup(st);
     }
 
@@ -1098,6 +1185,99 @@ function renderBounceJumpChips(events) {
       #${e.shot_number} (${e.time_sec}s) ${e.is_hit ? '✓' : '✗'}
     </button>
   `).join("");
+}
+
+function formatMMSS(seconds) {
+  const total = Math.max(0, Math.round(seconds || 0));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function updateBallOnlyFilterUI(st) {
+  const btn = document.getElementById("btn-ball-only-filter");
+  const btnExp = document.getElementById("btn-export-highlights");
+  const hasSegs = st && Array.isArray(st.active_segments) && st.active_segments.length > 0;
+  if (btn) {
+    btn.style.display = hasSegs ? "inline-flex" : "none";
+    btn.classList.toggle("active", Boolean(st.filter_ball_only));
+    const activeTxt = formatMMSS(st.active_total_sec || 0);
+    btn.textContent = st.filter_ball_only ? `Só bola (${activeTxt})` : `Vídeo inteiro`;
+  }
+  if (btnExp) {
+    btnExp.style.display = hasSegs ? "inline-flex" : "none";
+  }
+}
+
+function renderSeekSegments(segments, totalFrames) {
+  const layer = document.getElementById("seek-segments-layer");
+  if (!layer) return;
+  layer.innerHTML = "";
+  if (!segments || segments.length === 0 || !totalFrames || totalFrames <= 0) return;
+
+  segments.forEach(seg => {
+    const leftPct = Math.max(0, Math.min(100, (seg.start_frame / totalFrames) * 100));
+    const widthPct = Math.max(0.8, Math.min(100 - leftPct, ((seg.end_frame - seg.start_frame) / totalFrames) * 100));
+    const el = document.createElement("div");
+    el.className = "seek-seg-mark";
+    el.style.left = `${leftPct}%`;
+    el.style.width = `${widthPct}%`;
+    layer.appendChild(el);
+  });
+}
+
+async function toggleBallOnlyFilter() {
+  const res = await fetch("/api/training/video_control", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "toggle_ball_only" })
+  });
+  if (res.ok) {
+    const data = await res.json();
+    if (state.lastStatus) {
+      state.lastStatus.filter_ball_only = data.filter_ball_only;
+      updateBallOnlyFilterUI(state.lastStatus);
+    }
+  }
+}
+
+async function exportHighlightsVideo() {
+  const btn = document.getElementById("btn-export-highlights");
+  if (!btn || btn.disabled) return;
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Exportando...";
+
+  try {
+    const res = await fetch("/api/training/export_highlights", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ with_overlay: true })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      alert(err.detail || "Falha ao exportar vídeo de lances.");
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stem = (state.sourceId || "treino").replace(/\.[^.]+$/, "");
+    a.href = url;
+    a.download = `TopTraining_Lances_${stem}.mp4`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+
+    btn.textContent = "✓ Baixado!";
+    setTimeout(() => { btn.textContent = orig; }, 2200);
+  } catch (e) {
+    alert("Erro ao exportar vídeo filtrado.");
+    btn.textContent = orig;
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function toggleVideoPause() {

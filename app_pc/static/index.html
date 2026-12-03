@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/style.css?v=stealth4" />
+  <link rel="stylesheet" href="/static/style.css?v=stealth5" />
 </head>
 <body class="bg-vivid">
   <!-- Camada de Imagem de Fundo (coloque sua imagem em app/static/bg_tennis.jpg ou bg_tennis.png) -->
@@ -238,9 +238,16 @@
               <div id="video-playback-controls" class="playback-btns">
                 <button id="btn-pause-video" class="btn-ghost-sm" onclick="toggleVideoPause()">Pausar</button>
                 <button class="btn-ghost-sm" onclick="restartVideoReplay()">Reiniciar</button>
+                <button id="btn-ball-only-filter" class="btn-ghost-sm btn-ball-filter active" onclick="toggleBallOnlyFilter()" style="display: none;" title="Pula automaticamente trechos sem bola">
+                  Só bola
+                </button>
+                <button id="btn-export-highlights" class="btn-ghost-sm btn-export-clip" onclick="exportHighlightsVideo()" style="display: none;" title="Baixar vídeo .mp4 contendo apenas os trechos com bola">
+                  Exportar Lances
+                </button>
               </div>
 
               <div class="seek-bar-container" id="video-seek-bar" onclick="onSeekBarClick(event)" title="Clique para avançar ou voltar no vídeo">
+                <div id="seek-segments-layer" class="seek-segments-layer"></div>
                 <div id="trn-progress-bar" class="seek-bar-fill"></div>
               </div>
 
@@ -310,9 +317,10 @@
           <div class="calib-top-bar">
             <div>
               <h2>Calibrar Quadra</h2>
-              <p class="subtle" id="calib-instruction">Clique ou arraste os 4 cantos da meia quadra oposta.</p>
+              <p class="subtle" id="calib-instruction">Arraste os 4 cantos (com Lupa 3&times; de precisão) ou use Recalibrar IA.</p>
             </div>
             <div class="btn-row">
+              <button class="btn-ghost-sm btn-export-clip" onclick="runAutoCalibration()" title="Rodar detector de 14 pontos novamente">Recalibrar IA</button>
               <button class="btn-ghost-sm" onclick="loadCalibrationSnapshot()">Recapturar</button>
               <button class="btn-ghost-sm" onclick="resetCalibrationPoints()">Limpar</button>
             </div>
@@ -507,6 +515,6 @@
   <!-- Input oculto para procurar e importar vídeo do computador -->
   <input type="file" id="hidden-video-upload" accept=".mp4,.mov,.avi,.mkv,video/*" style="display: none;" onchange="onVideoFileChosen(event)" />
 
-  <script src="/static/app.js?v=stealth4"></script>
+  <script src="/static/app.js?v=stealth5"></script>
 </body>
 </html>
