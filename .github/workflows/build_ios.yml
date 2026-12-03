@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main, master, Lukas ]
     paths:
-      - 'TopTraining_iOS/**'
+      - 'app_ios/**'
       - '.github/workflows/build_ios.yml'
   workflow_dispatch:
 
@@ -20,11 +20,11 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate Xcode Project from project.yml
-        working-directory: TopTraining_iOS/ios_app
+        working-directory: app_ios/ios_app
         run: xcodegen generate
 
       - name: Build unsigned Release .app for iPhone (arm64)
-        working-directory: TopTraining_iOS/ios_app
+        working-directory: app_ios/ios_app
         run: |
           xcodebuild \
             -project TopTraining.xcodeproj \
@@ -39,7 +39,7 @@ jobs:
             build
 
       - name: Package TopTraining-unsigned.ipa (pronto p/ Sideloadly/AltStore)
-        working-directory: TopTraining_iOS/ios_app
+        working-directory: app_ios/ios_app
         run: |
           mkdir -p build/Payload
           cp -r build/Release-iphoneos/TopTraining.app build/Payload/
@@ -50,5 +50,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: TopTraining-iOS-IPA
-          path: TopTraining_iOS/ios_app/build/TopTraining-unsigned.ipa
+          path: app_ios/ios_app/build/TopTraining-unsigned.ipa
           retention-days: 30

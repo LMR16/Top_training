@@ -1,5 +1,0 @@
-1. Seletor no App PC para escolher entre YOLOv8 e WASB (com botão de Auto-Calibração de Quadra via 14 Keypoints).
-2. Rastro da bola mais curto (~8-10 frames), cônico e tecnológico/semitransparente (alpha blend progressivo):
-   - Verde Esmeralda moderno (ex.: WASB)
-   - Azul Ciano tecnológico (ex.: YOLOv8)
-3. Poder selecionar o arquivo de vídeo a ser analisado (procurar pasta / upload local).

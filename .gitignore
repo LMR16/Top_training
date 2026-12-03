@@ -1,165 +1,49 @@
-# Byte-compiled / optimized / DLL files
+# Python / Bytecode / Virtualenvs
 __pycache__/
 *.py[cod]
 *$py.class
-
-src/frames_extraidos/*.jpg
-
-# C extensions
-*.so
-
-# Distribution / packaging
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-parts/
-lib/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-share/python-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-MANIFEST
-
-# PyInstaller
-*.manifest
-*.spec
-
-# Installer logs
-pip-log.txt
-pip-delete-this-directory.txt
-
-# Unit test / coverage reports
-htmlcov/
-.tox/
-.nox/
-.coverage
-.coverage.*
-.cache
-nosetests.xml
-coverage.xml
-*.cover
-*.py,cover
-.hypothesis/
-.pytest_cache/
-cover/
-
-# Translations
-*.mo
-*.pot
-
-# Django stuff:
-*.log
-local_settings.py
-db.sqlite3
-db.sqlite3-journal
-
-# Flask stuff:
-instance/
-.webassets-cache
-
-# Scrapy stuff:
-.scrapy
-
-# Sphinx documentation
-docs/_build/
-
-# PyBuilder
-.pybuilder/
-target/
-
-# Jupyter Notebook
-.ipynb_checkpoints
-
-# IPython
-profile_default/
-ipython_config.py
-
-# pyenv
-.python-version
-
-# pipenv
-Pipfile.lock
-
-# PEP 582
-__pypackages__/
-
-# Celery stuff
-celerybeat-schedule
-celerybeat.pid
-
-# SageMath parsed files
-*.sage.py
-
-# Environments
 .env
-.venv
-env/
+.venv/
 venv/
-ENV/
-env.bak/
-venv.bak/
-
-# Spyder project settings
-.spyderproject
-.spyproject
-
-# Rope project settings
-.ropeproject
-
-# mkdocs documentation
-/site
-
-# mypy
+env/
+*.egg-info/
+.pytest_cache/
 .mypy_cache/
-.dmypy.json
-dmypy.json
+.ipynb_checkpoints/
 
-# Pyre type checker
-.pyre/
+# Build / Xcode / iOS Artifacts
+build/
+dist/
+*.xcodeproj/
+*.xcworkspace/
+*.ipa
+DerivedData/
 
-# VS Code
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
 .vscode/*
 !.vscode/settings.json
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
-*.code-workspace
 
-# IDE
-.idea/
-*.iml
-*.ipr
-*.iws
+# Vídeos grandes, saídas temporárias e dados locais de usuário
+runs/
+app_pc/videos/*.mp4
+app_pc/videos/*.MP4
+app_pc/videos/*.mov
+app_pc/videos/*.MOV
+app_pc/videos/*.avi
+app_pc/videos/*.mkv
+app_pc/data/*.json
 
-# OS
-.DS_Store
-Thumbs.db
-
-# YOLO / models
+# Pesos pesados (bloqueia por padrão e libera apenas os 3 modelos oficiais em models/)
 *.pt
 *.onnx
 *.weights
 *.engine
-runs/
-
-# Data / profiles (local user data)
-src/data/profiles/*.json
-src/data/sessions/*.json
-
-# Local config
-config.yaml
-config.json
-
-
-!yolov8_best_2.pt
-!model_tennis_court_det.pt
-
+!models/yolov8_best_2.pt
+!models/model_tennis_court_det.pt
+!models/wasb_tennis_best.pth.tar

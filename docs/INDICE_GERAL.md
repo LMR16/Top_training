@@ -1,54 +1,54 @@
 # Índice Geral da Documentação — Top Training
 
-Todos os documentos de consulta técnica, especificações, guias de IA e planos de melhoria do projeto estão centralizados nesta pasta **`docs/`**:
+Central única de documentação do monorepo **Top Training**, organizada em ordem sequencial de leitura (`00` $\to$ `05`), sem duplicatas.
 
 ---
 
-## Documento Mestre (Ponto de Partida para o Relatório)
-- **[RELATORIO_EVOLUCAO_TECNICA_COMPLETA.md](RELATORIO_EVOLUCAO_TECNICA_COMPLETA.md)** — Compilado técnico completo: linha do tempo do projeto, justificativa técnica de todas as trocas de IA (**YOLOv8 $\to$ WASB**, **Manual $\to$ 14 Keypoints**, **Filtro Físico Anti-Rebatida**), tabelas de benchmarks reais, comparação **App PC vs. App iOS (iPhone SE 2)**, análise CPU/GPU/NPU/Serverless e trabalhos futuros.
+## `00_skills/` — Referência Rápida & Regras do Projeto
+- [resume.md](00_skills/resume.md) — Mapa completo de diretórios, arquivos e responsabilidades do monorepo (`app_pc/`, `app_ios/`, `models/`, `docs/`).
+- [project_specs.md](00_skills/project_specs.md) — Especificações funcionais, zonas da quadra, regras de pontuação e requisitos.
+- [interface_app.md](00_skills/interface_app.md) — Diretrizes de interface (Stealth Dark Minimal, visual Hawk-Eye Minimal Pro e UX de quadra).
 
 ---
 
-## `Resumos/` — Um Documento Técnico por Tecnologia / Engine (Conceito + Uso PC/iOS + Comparativos)
-- [01_WASB_Rastreamento_Bola.md](Resumos/01_WASB_Rastreamento_Bola.md) — WASB (HRNet 3 frames $\to$ Heatmap subpixel), uso em PyTorch no PC vs. CoreML FP16 no Neural Engine do iPhone SE 2, e comparativo com o YOLOv8.
-- [02_YOLOv8_e_Roboflow.md](Resumos/02_YOLOv8_e_Roboflow.md) — Object Detection, anotação no Roboflow, Transfer Learning no Colab, filtro `cv2.absdiff` e papel atual como modo comparativo (rastro azul).
-- [03_TennisCourtDetector_14_Keypoints.md](Resumos/03_TennisCourtDetector_14_Keypoints.md) — Keypoint Estimation (U-Net 15 canais), mapa dos 14 pontos ITF, correção BGR/RGB, refinamento `HoughLinesP`, homografia global e comparativo com a calibração manual.
-- [04_Homografia_2D_e_Geometria_Quadra.md](Resumos/04_Homografia_2D_e_Geometria_Quadra.md) — Matriz $H_{3\times 3}$, medidas oficiais ITF, `cv2.pointPolygonTest` no PC vs. `simd_double3x3` DLT 8×8 em Swift puro no iOS.
-- [05_Fisica_Quiques_AntiRebatida_e_GameEngine.md](Resumos/05_Fisica_Quiques_AntiRebatida_e_GameEngine.md) — Lei de restituição ($e < 1$), quique em perspectiva, descarte de rebatidas, zonas (2/3/6), cooldown de 1º quique e mapa de calor.
-- [06_CoreML_Apple_Neural_Engine_e_iOS.md](Resumos/06_CoreML_Apple_Neural_Engine_e_iOS.md) — Edge AI, quantização FP16, Apple Neural Engine no iPhone SE 2 (A13 / 3 GB RAM), `AVFoundation`, `CoreMotion`, `ThermalManager` e build sem Mac (XcodeGen + GitHub Actions + Sideloadly).
-- [07_OpenCV_PyTorch_NumPy_Pandas_e_Colab.md](Resumos/07_OpenCV_PyTorch_NumPy_Pandas_e_Colab.md) — Papel de cada biblioteca Python + comparativo de desempenho CPU vs. ONNX/DirectML vs. GPU dedicada vs. Serverless vs. iPhone SE 2.
-- [08_FastAPI_FrontEnd_SPA_e_Persistencia.md](Resumos/08_FastAPI_FrontEnd_SPA_e_Persistencia.md) — Back-end FastAPI/MJPEG, executável `TopTraining.exe`, interface *Stealth Dark Minimal* e persistência JSON (`SessionRepository`).
+## `01_resumos/` — Evolução Técnica & Resumos por Tecnologia
+- [RELATORIO_EVOLUCAO_TECNICA_COMPLETA.md](01_resumos/RELATORIO_EVOLUCAO_TECNICA_COMPLETA.md) — Relatório consolidado de toda a trajetória técnica (YOLOv8 $\to$ WASB + 14 Keypoints $\to$ iOS CoreML).
+- [01_WASB_Rastreamento_Bola.md](01_resumos/01_WASB_Rastreamento_Bola.md) — Rede neural temporal 3-frames (HRNet) no PC e no Apple Neural Engine.
+- [02_YOLOv8_e_Roboflow.md](01_resumos/02_YOLOv8_e_Roboflow.md) — Comparativo histórico com YOLOv8 single-frame e anotação no Roboflow.
+- [03_TennisCourtDetector_14_Keypoints.md](01_resumos/03_TennisCourtDetector_14_Keypoints.md) — Detecção automática de quadra (14 keypoints + 12 combinações de homografia global).
+- [04_Homografia_2D_e_Geometria_Quadra.md](01_resumos/04_Homografia_2D_e_Geometria_Quadra.md) — Conversão perspectiva pixel $\leftrightarrow$ metros ITF (8,23 m $\times$ 11,885 m).
+- [05_Fisica_Quiques_AntiRebatida_e_GameEngine.md](01_resumos/05_Fisica_Quiques_AntiRebatida_e_GameEngine.md) — Cinemática de quiques, filtro físico anti-rebatida e motor de pontuação.
+- [06_CoreML_Apple_Neural_Engine_e_iOS.md](01_resumos/06_CoreML_Apple_Neural_Engine_e_iOS.md) — Quantização FP16, Apple Neural Engine, XcodeGen, GitHub Actions e Sideloadly.
+- [07_OpenCV_PyTorch_NumPy_Pandas_e_Colab.md](01_resumos/07_OpenCV_PyTorch_NumPy_Pandas_e_Colab.md) — Stack científica Python e pipeline de validação no Google Colab.
+- [08_FastAPI_FrontEnd_SPA_e_Persistencia.md](01_resumos/08_FastAPI_FrontEnd_SPA_e_Persistencia.md) — Arquitetura do App PC (FastAPI + SPA HTML5/CSS3/JS + JSON local).
 
 ---
 
-## `01_arquitetura_e_especificacoes/` — Arquitetura, Interface e Requisitos
-- [escopo.md](01_arquitetura_e_especificacoes/escopo.md) — Escopo inicial e objetivos do projeto.
-- [arquitetura.md](01_arquitetura_e_especificacoes/arquitetura.md) — Arquitetura conceitual inicial do motor de visão computacional.
-- [arquitetura_app_js.md](01_arquitetura_e_especificacoes/arquitetura_app_js.md) — Decisões arquiteturais do App Web (FastAPI + Vanilla JS).
-- [project_specs.md](01_arquitetura_e_especificacoes/project_specs.md) — Especificação técnica completa: linguagens por subsistema, fluxograma Mermaid, equações de cálculo e avaliação dos modelos nos 5 vídeos gravados.
-- [interface_app.md](01_arquitetura_e_especificacoes/interface_app.md) — Especificação da interface *Stealth Dark Minimal* (paleta, viewport `100vh`, fluxo das telas e API).
-- **Diagramas em Alta Resolução (300 DPI):**
-  - [arquitetura_geral.png](01_arquitetura_e_especificacoes/arquitetura_geral.png)
-  - [arquitetura_detalhada.png](01_arquitetura_e_especificacoes/arquitetura_detalhada.png)
-  - [arquitetura_completa.png](01_arquitetura_e_especificacoes/arquitetura_completa.png)
+## `02_arquitetura/` — Arquitetura & Diagramas
+- [arquitetura.md](02_arquitetura/arquitetura.md) — Arquitetura de software geral do sistema.
+- [arquitetura_app_js.md](02_arquitetura/arquitetura_app_js.md) — Detalhamento da SPA Front-end do App PC.
+- [arquitetura_geral.png](02_arquitetura/arquitetura_geral.png) | [arquitetura_detalhada.png](02_arquitetura/arquitetura_detalhada.png) | [arquitetura_completa.png](02_arquitetura/arquitetura_completa.png)
+- [generate_architecture_diagrams.py](02_arquitetura/generate_architecture_diagrams.py) — Script Python gerador dos diagramas acima.
 
 ---
 
-## `02_ia_modelos_e_treino/` — Modelos de IA, Datasets e Google Colab
-- [treino_modelo.md](02_ia_modelos_e_treino/treino_modelo.md) — Roteiro de extração de frames, anotação no Roboflow e treinamento do YOLOv8 customizado.
-- [roteiro.md](02_ia_modelos_e_treino/roteiro.md) — Roteiro de testes e validação experimental.
-- [colab_setup_wasb_court.md](02_ia_modelos_e_treino/colab_setup_wasb_court.md) — Guia completo do **WASB (3 frames)** + **TennisCourtDetector (14 keypoints)** no Google Colab, validação visual/numérica e exportação para **CoreML FP16**.
+## `03_ia_e_modelos/` — Treino, Colab & Conversão de Modelos
+- [colab_setup_wasb_court.md](03_ia_e_modelos/colab_setup_wasb_court.md) — Guia de validação e exportação CoreML FP16 (WASB + CourtKeypoints) no Google Colab.
+- [treino_modelo.md](03_ia_e_modelos/treino_modelo.md) — Histórico de treinamento e métricas do detector de bola.
+- [roteiro.md](03_ia_e_modelos/roteiro.md) — Roteiro operacional de testes e validação em vídeo.
 
 ---
 
-## `03_planos_de_melhoria_e_ios/` — Planos de Melhoria e Projeto iOS
-- [plano_acao_latencia_video.md](03_planos_de_melhoria_e_ios/plano_acao_latencia_video.md) — Plano técnico de otimização de latência e transmissão de vídeo.
-- [plano_evolucao_ios.md](03_planos_de_melhoria_e_ios/plano_evolucao_ios.md) — Comparativo estratégico para migração iOS e inventário *clean* (o que aproveitar vs. o que descartar).
-- [projeto_ios_top_training.md](03_planos_de_melhoria_e_ios/projeto_ios_top_training.md) — Especificação detalhada do projeto iOS: requisitos por geração de iPhone (iPhone 8 ao 16 Pro), matriz de responsabilidades Swift, orçamento de latência (`< 20 ms`) e gestão térmica.
-- [plano_acao_iphone_se2.md](03_planos_de_melhoria_e_ios/plano_acao_iphone_se2.md) — Sequência prática de 6 ações para compilar no GitHub Actions (`macos-14`) e testar no **iPhone SE 2**.
+## `04_planos_e_ideias/` — Planos de Evolução & Roadmap
+- [roadmap_novas_ideias.md](04_planos_e_ideias/roadmap_novas_ideias.md) — **Documento vivo:** funcionalidades concluídas no iOS v2 e próximos passos do App PC (Hawk-Eye Minimal Pro + filtro "Só com bola").
+- [projeto_ios_top_training.md](04_planos_e_ideias/projeto_ios_top_training.md) — Arquitetura completa do aplicativo nativo iOS.
+- [plano_evolucao_ios.md](04_planos_e_ideias/plano_evolucao_ios.md) — Estratégia de evolução Edge AI no iPhone.
+- [plano_acao_iphone_se2.md](04_planos_e_ideias/plano_acao_iphone_se2.md) — Plano prático focado no iPhone SE 2 (A13 Bionic / 3 GB RAM).
+- [plano_acao_latencia_video.md](04_planos_e_ideias/plano_acao_latencia_video.md) — Otimizações de latência de vídeo e captura.
 
 ---
 
-## `Entrega_2/` — Relatórios Acadêmicos (LaTeX / PDF)
-- [PI_entrega_2.tex](Entrega_2/PI_entrega_2.tex) — Relatório LaTeX da Entrega 2 (com figuras em `Entrega_2/img/`).
-- [Projeto_integrador_rel_1.md](Entrega_2/Projeto_integrador_rel_1.md) — Transcrição em Markdown do Relatório 1.
+## `05_entregas_ufsc/` — Relatórios Acadêmicos (UFSC)
+- [Entrega_2/Projeto_integrador_rel_1.md](05_entregas_ufsc/Entrega_2/Projeto_integrador_rel_1.md) — Relatório da Entrega 1/2 (transição do Robô Coletor para o Top Training).
+- [Entrega_2/PI_entrega_2.tex](05_entregas_ufsc/Entrega_2/PI_entrega_2.tex) — Fonte LaTeX da Entrega 2.
+- [Entrega_2/Projeto_integrador_rel_1 (1).pdf](05_entregas_ufsc/Entrega_2/Projeto_integrador_rel_1%20(1).pdf) — PDF compilado.
